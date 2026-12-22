@@ -92,7 +92,8 @@ export function verifiedReply(draft: Extract<Draft, { answer: string }>, verdict
   if (outcome !== "YES" && outcome !== "PARTIAL") return unconfirmedReply(question, draft.language);
   const signalsMissingDetail = /(?:not (?:confirmed|published|announced|available)|couldn.t (?:confirm|verify)|unconfirmed|(?:confirm|announce|available) nahi|nahi (?:mili|hai|hua)|पुष्टि नहीं|নিশ্চিত নয়)/iu.test(draft.answer);
   if ((draft.partial || outcome === "PARTIAL" || signalsMissingDetail) && !draft.answer.includes(contact)) {
-    return draft.answer + "\n\n" + unconfirmedReply(question, draft.language);
+    const followUp = unconfirmedReply(question, draft.language).replace(/^.*?[.!।]\s+/u, "");
+    return draft.answer + "\n\n" + followUp;
   }
   return draft.answer;
 }
