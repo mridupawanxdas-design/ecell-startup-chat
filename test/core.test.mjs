@@ -183,7 +183,23 @@ test("stores vectors in SQLite and retrieves both Hinglish and named campus topi
     });
     return Response.json({ embeddings });
   });
-  const { buildIndex, createRetriever, overlappingPassages, publishedRosterAnswer } = await import("../dist/retrieval.js");
+  const { buildIndex, createRetriever, overlappingPassages, publishedCompetitionAnswer, publishedRosterAnswer } = await import("../dist/retrieval.js");
+  const events = {
+    question: "mujhe yhi pe batao",
+    answer: "EnGenius, Tecnoesis ka Empresario module, inter-branch EIC, Eminence, aur annual summit Srijan.",
+  };
+  const competitions = publishedCompetitionAnswer("unme jo jo competition hote hain wo", events);
+  for (const name of [/Pitch Boxing/, /Business Hackathon/, /The Deal Room/, /E-Questa/, /Srijan/]) {
+    assert.match(competitions, name);
+  }
+  const example = publishedCompetitionAnswer("kyu business hackathon etc?");
+  assert.match(example, /Business Hackathon.*Empresario/);
+  assert.match(example, /Bid-Wise/);
+  assert.doesNotMatch(example, /EIC/);
+  assert.equal(publishedCompetitionAnswer("Can I register for Business Hackathon now?", events), undefined);
+  assert.equal(publishedCompetitionAnswer("Which competitions are in Srijan 2027?", events), undefined);
+  assert.equal(publishedCompetitionAnswer("Why should a Business Hackathon use judges etc?", events), undefined);
+  assert.equal(publishedCompetitionAnswer("What competitions happen next year?", events), undefined);
   const longNote = "0123456789 ".repeat(120);
   const passages = overlappingPassages(longNote);
   assert.deepEqual(overlappingPassages("A short note."), ["A short note."]);
@@ -235,6 +251,10 @@ test("stores vectors in SQLite and retrieves both Hinglish and named campus topi
     assert.match(dealRoomFollowUp[0].title, /The Deal Room/);
     const assamOptions = await retriever.search("What funding options could suit an early-stage startup in Assam?", undefined, signal);
     assert.ok(assamOptions.slice(0, 5).some(({ title, text }) => title.includes("Idea2POC") && text.includes("₹25 lakh")));
+    const grouped = await retriever.search("unme jo jo competition hote hain wo", events, signal);
+    for (const title of [/EnGenius 3.0/, /Empresario Tecnoesis 2026/, /EIC 2026 Entrepreneurship/, /Eminence 2025/]) {
+      assert.ok(grouped.slice(0, 6).some((note) => title.test(note.title)));
+    }
   } finally {
     retriever.close();
   }

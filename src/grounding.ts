@@ -77,6 +77,10 @@ const fallback: Record<string, string> = {
   ar: "لم أتمكن من تأكيد هذه المعلومة. يمكنك التواصل مع فريق E-Cell عبر ",
 };
 
+export function isUnconfirmedReply(answer: string) {
+  return answer.includes(contact) && Object.values(fallback).some((prefix) => answer.startsWith(prefix));
+}
+
 export function unconfirmedReply(question: string, language: string) {
   const locale = language.split("-")[0];
   let mode = Object.hasOwn(fallback, locale) ? locale : "en";

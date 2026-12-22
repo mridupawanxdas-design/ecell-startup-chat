@@ -6,8 +6,8 @@ import express, { type Response } from "express";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import { ProviderError, complete, geminiKeys, generationRoutes, type GContent } from "./llm.js";
-import { parseGroundedDraft, quickCourtesyReply, unconfirmedReply, verifiedReply, VERIFY_SYSTEM, withoutCitationMarkers } from "./grounding.js";
-import { buildIndex, createRetriever, publishedRosterAnswer } from "./retrieval.js";
+import { isUnconfirmedReply, parseGroundedDraft, quickCourtesyReply, unconfirmedReply, verifiedReply, VERIFY_SYSTEM, withoutCitationMarkers } from "./grounding.js";
+import { buildIndex, createRetriever, publishedCompetitionAnswer, publishedRosterAnswer } from "./retrieval.js";
 
 const keys = geminiKeys();
 const routes = generationRoutes();
@@ -96,18 +96,26 @@ app.post("/api/chat", async (req, res) => {
 
   try {
     const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(new Date());
-    const directAnswer = quickCourtesyReply(chat.message) ?? publishedRosterAnswer(chat.message, today);
+    const priorQuestions: string[] = [];
+    let priorAnswer = "";
+    for (let index = chat.history.length - 2; index >= 0; index -= 2) {
+      const question = chat.history[index].parts[0].text;
+      const answer = chat.history[index + 1].parts[0].text;
+      if (quickCourtesyReply(question)) continue;
+      priorQuestions.push(question.slice(0, 250));
+      if (isUnconfirmedReply(answer)) continue;
+      priorAnswer = answer;
+      break;
+    }
+    const previous = priorQuestions.length ? { question: priorQuestions.join("\n"), answer: priorAnswer } : undefined;
+    const directAnswer = quickCourtesyReply(chat.message) ?? publishedRosterAnswer(chat.message, today) ??
+      publishedCompetitionAnswer(chat.message, previous);
     if (directAnswer) {
       startStream();
       await send({ type: "delta", text: directAnswer });
       await send({ type: "done" });
       return;
     }
-    let priorIndex = chat.history.length - 2;
-    while (priorIndex >= 0 && quickCourtesyReply(chat.history[priorIndex].parts[0]?.text ?? "")) priorIndex -= 2;
-    const priorQuestion = chat.history[priorIndex]?.parts[0]?.text;
-    const priorAnswer = chat.history[priorIndex + 1]?.parts[0]?.text;
-    const previous = priorQuestion && priorAnswer ? { question: priorQuestion, answer: priorAnswer } : undefined;
     const sources = await retrieval.search(chat.message, previous, signal);
     if (preview) {
       startStream();
@@ -121,6 +129,7 @@ app.post("/api/chat", async (req, res) => {
         parts: [{ text: JSON.stringify({
           today,
           question: chat.message,
+          previous,
           references: notes.map(({ title, verified, text }, index) => ({ number: index + 1, title, verified, text })),
         }) }],
       }];

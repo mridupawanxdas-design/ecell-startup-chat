@@ -26,6 +26,54 @@ const chunks: Chunk[] = memory.flatMap((file) => file.split(/^## /m).slice(1)).m
 });
 if (!chunks.length) throw new Error("No source sections were found.");
 
+const nameTokens = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
+const competitionLineups = chunks.flatMap((chunk) => {
+  const lineup = chunk.text.match(/^(.+) competitions: (.+)\.$/m);
+  return lineup ? [{ id: chunk.id, label: lineup[1], names: lineup[2].split("; ") }] : [];
+});
+const listing = /\b(competitions?|contests?|challenges?|spardha)\b/i;
+const specificDetail = /\b(20\d{2}|\d+\.\d+|current|upcoming|next|latest|this year|is saal|iss saal|abhi|naya|registration|register|signup|join|apply|deadline|fees?|free|cost|eligib\w*|only|who can|team size|winners?|rules?|dates?|when|kab|format|venue|kahan|where)\b/i;
+
+function matchesProgram(text: string, label: string) {
+  const name = label.split(/[ (]/, 1)[0].toLowerCase();
+  return nameTokens(text.replace(/empressario/gi, "Empresario")).includes(name);
+}
+
+export function publishedCompetitionAnswer(question: string, previous?: PreviousTurn) {
+  // Leave detailed, current, and edition-specific requests to the evidence pipeline.
+  if (specificDetail.test(question) || /[^\p{Script=Latin}\p{P}\p{N}\p{Z}\s]/u.test(question)) return;
+  const hinglish = /\b(unme|inme|jo|hote|hota|hain|batao|kaun|kyu|kyun|bhi|aur|jaise|isme|usme)\b/i.test(question);
+  const named = competitionLineups.filter(({ label }) => matchesProgram(question, label));
+  if (!listing.test(question) && /\b(etc|jaise|bhi)\b/i.test(question) && question.length < 90) {
+    const examples = competitionLineups.flatMap(({ label, names }) => names.filter((name) =>
+      name.length >= 5 && (` ${nameTokens(question).join(" ")} `).includes(` ${nameTokens(name).join(" ")} `))
+      .map((name) => ({ label, name, others: names.filter((item) => item !== name) })));
+    if (examples.length === 1) {
+      const { label, name, others } = examples[0];
+      const exampleOnly = nameTokens(question).filter((word) => !nameTokens(name).includes(word) &&
+        !/^(?:kyu|kyun|haan|aur|etc|jaise|bhi|what|how|about|and|others|the)$/.test(word));
+      if (exampleOnly.length) return;
+      return hinglish
+        ? `Haan, **${name}** ${label} mein listed tha. Usi edition mein ${others.join(", ")} bhi listed the.`
+        : `**${name}** was listed under ${label}, alongside ${others.join(", ")}.`;
+    }
+  }
+  if (!listing.test(question) || /\b(win|best|recommend|suggest|prepare|preparation|tips|kaise|kyu|kyun)\b/i.test(question)) return;
+  if (!/\b(what|which|names?|list|kaun|kya|jo jo|hote|hota|naam|batao)\b/i.test(question) && question.length > 25) return;
+  if (!named.length && /\bsrijan\b/i.test(question)) return;
+  const context = `${previous?.question ?? ""} ${previous?.answer ?? ""}`;
+  const lineups = named.length ? named : competitionLineups.filter(({ label }) => matchesProgram(context, label));
+  const allPrograms = /\b(e[ -]?cell|nits|nit silchar)\b/i.test(question);
+  const results = lineups.length ? lineups : allPrograms ? competitionLineups : [];
+  if (!results.length) return;
+  const rows = results.map(({ label, names }) => `- **${label}** — ${names.join(", ")}`);
+  if (/\bsrijan\b/i.test(named.length ? question : `${question} ${context}`)) {
+    rows.push(hinglish ? "- **Srijan** — iske liye verified competition list mere paas nahi hai." :
+      "- **Srijan** — I don’t have a verified competition lineup.");
+  }
+  return (hinglish ? "Haan, past editions mein ye competitions listed the:" : "Here’s what the published lineups listed for past editions:") + "\n\n" + rows.join("\n");
+}
+
 export function overlappingPassages(text: string) {
   const maxLength = 550;
   const overlap = 120;
@@ -145,7 +193,6 @@ function lexicalQuery(text: string) {
 }
 
 const genericNameWords = new Set("ecell e cell nit nits silchar event events programme startup 2026 2025 2027".split(" "));
-const nameTokens = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
 
 function namePhrases(text: string) {
   const words = nameTokens(text);
@@ -206,7 +253,7 @@ export function createRetriever(keys: string[]) {
     async search(question: string, previous: PreviousTurn | undefined, signal: AbortSignal) {
       const titleMatches = exactTitleMatches(question);
       const followUp = !titleMatches.length && (question.length < 34 ||
-        /\b(it|that one|these|those|this one|next step|uske|iske|uska|iska|usme|isme|usi|ussi|us route|uss route|aur kya)\b/i.test(question));
+        /\b(it|that one|these|those|this one|in them|among them|next step|uske|iske|uska|iska|usme|isme|unme|inme|unmein|inmein|unke|inke|usi|ussi|us route|uss route|aur kya)\b/i.test(question));
       const context = previous && followUp
         ? question + "\nPrevious question: " + previous.question.slice(0, 250) +
           "\nPrevious answer: " + previous.answer.slice(0, 400)
@@ -216,6 +263,8 @@ export function createRetriever(keys: string[]) {
       const keywords = query ? lexical.all(query) as unknown as Hit[] : [];
       const previousTopic = prior ? (lexical.all(prior) as unknown as Hit[]).slice(0, 3) : [];
       const previousTitles = previous && followUp ? exactTitleMatches(previous.question) : [];
+      const lineups = listing.test(question)
+        ? competitionLineups.filter(({ label }) => matchesProgram(context, label)) : [];
       let meanings: Hit[] = [];
       if (indexed() && keys.length) {
         try {
@@ -254,7 +303,8 @@ export function createRetriever(keys: string[]) {
         /\b(heads?|president|core team|secretar\w*|leadership|roster)\b/i.test(teamContext);
       const historical = /\b(20\d{2}|former|previous|past|last year)\b/i.test(question);
       const ranked = [...scores].sort((a, b) => b[1] - a[1]).map(([id]) => id);
-      const ordered = teamLookup && !historical ? [...new Set([...roster.map(({ id }) => id), ...ranked])] : ranked;
+      const priority = teamLookup && !historical ? roster : lineups;
+      const ordered = [...new Set([...priority.map(({ id }) => id), ...ranked])];
       return ordered.slice(0, 10).map((id) => chunks[id - 1]);
     },
   };

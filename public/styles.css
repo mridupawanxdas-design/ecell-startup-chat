@@ -74,10 +74,8 @@ button:focus-visible, a:focus-visible, textarea:focus-visible { outline: 2px sol
 .brand strong, .brand small { display: block; }
 .brand strong { font: 730 18px/1.14 var(--display); letter-spacing: -.045em; }
 .brand small { margin-top: 3px; color: var(--muted); font-size: 11px; }
-.brand-icon { display: grid; align-content: center; gap: 3px; width: 37px; height: 37px; padding-left: 10px; flex: none; background: var(--accent-fill); border-radius: 10px; }
-.brand-icon i { display: block; width: 16px; height: 3px; border-radius: 2px; background: var(--accent-ink); transform: skewY(-15deg); }
-.brand-icon i:nth-child(2) { width: 12px; }
-.brand-icon i:nth-child(3) { width: 8px; }
+.ecell-mark { display: inline-block; flex: none; aspect-ratio: 1.08; background: #fff url('/ecell-logo.png') center top / 125% auto no-repeat; border-radius: 6px; }
+.brand-icon { width: 37px; border-radius: 9px; }
 .new-chat { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; text-align: left; background: var(--surface); color: var(--accent); font: 650 12px var(--display); box-shadow: var(--shadow); }
 .new-chat span { font-size: 17px; }
 .new-chat:hover { border-color: var(--interactive-border); background: var(--hover-surface); }
@@ -85,7 +83,7 @@ button:focus-visible, a:focus-visible, textarea:focus-visible { outline: 2px sol
 .chat { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
 .topbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 13px clamp(17px, 3.1vw, 45px); border-bottom: 1px solid var(--line); }
 .topbar-title { display: flex; align-items: center; gap: 8px; font: 650 12px var(--display); white-space: nowrap; }
-.topbar-dot { width: 6px; height: 6px; background: var(--accent); border-radius: 99px; }
+.topbar-logo { width: 19px; border-radius: 4px; }
 .preview-label { color: var(--muted); font-size: 11px; font-weight: 450; }
 .theme-toggle { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--text); font-size: 12px; font-weight: 550; }
 .theme-toggle:hover { border-color: var(--interactive-border); background: var(--hover-surface); }
@@ -105,12 +103,12 @@ h1 { margin: 12px 0 11px; font: 680 clamp(54px, 5.8vw, 86px)/.98 var(--display);
 .orbit { position: absolute; top: 52%; left: 49%; width: min(78%, 340px); aspect-ratio: 1; border: 1px solid color-mix(in srgb, var(--art-middle) 49%, transparent); border-radius: 99%; transform: translate(-50%, -50%) rotate(-22deg) scaleY(.64); }
 .orbit-inner { width: min(62%, 270px); transform: translate(-50%, -50%) rotate(-22deg) scaleY(.64); }
 .art-card { position: absolute; top: 50%; left: 49%; width: clamp(77px, 13vw, 160px); aspect-ratio: 1.13; border-radius: 12%; border: 1px solid color-mix(in srgb, var(--art-light) 67%, var(--art-deep)); box-shadow: 0 15px 35px #0b305738; transform: translate(-50%, -50%); transition: transform 430ms cubic-bezier(.2,.75,.3,1); }
-.art-card span { display: block; width: 57%; margin: 7% 0 0 14%; height: 2px; background: currentColor; opacity: .48; }
+.art-card span:not(.ecell-mark) { display: block; width: 57%; margin: 7% 0 0 14%; height: 2px; background: currentColor; opacity: .48; }
 .art-card span:last-child { width: 39%; }
 .art-card-back { background: var(--art-deep); color: var(--art-light); transform: translate(-83%, -22%) rotate(-25deg); padding-top: 22%; }
 .art-card-mid { background: var(--art-middle); color: var(--art-ink); transform: translate(-12%, -78%) rotate(15deg); padding-top: 6%; }
 .art-card-front { display: flex; flex-direction: column; justify-content: center; background: linear-gradient(153deg, var(--art-light), var(--art-shade)); color: var(--art-ink); transform: translate(-54%, -48%) rotate(-8deg); }
-.art-card-front b { margin-left: 13%; font-size: clamp(24px, 4vw, 57px); line-height: .92; font-weight: 450; }
+.art-card-front .hero-logo { width: 36%; margin: 0 0 4% 13%; height: auto; }
 .hero:hover .art-card-front { transform: translate(-54%, -55%) rotate(-11deg); }
 .hero:hover .art-card-mid { transform: translate(-8%, -85%) rotate(19deg); }
 .hero:hover .art-card-back { transform: translate(-89%, -14%) rotate(-28deg); }
@@ -133,8 +131,7 @@ button:active:not(:disabled) { transform: translateY(1px); }
 .message-assistant { width: fit-content; max-width: min(100%, 770px); min-width: min(100%, 174px); padding: 16px 20px; border: 1px solid var(--line); border-radius: 6px 21px 21px 21px; background: var(--surface); box-shadow: var(--shadow); font-size: 15px; line-height: 1.64; }
 .message-assistant[data-live="true"] { animation: enter .22s cubic-bezier(.18,.8,.3,1) both; }
 .assistant-author { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; color: var(--muted); font: 670 11px var(--display); }
-.assistant-mark { display: grid; place-items: center; width: 21px; height: 21px; border-radius: 7px; background: var(--accent-soft); color: var(--accent); }
-.assistant-mark::before { content: ""; width: 9px; height: 9px; border: 2px solid currentColor; border-top-right-radius: 45%; border-bottom-left-radius: 45%; transform: rotate(-12deg); }
+.assistant-mark { width: 25px; }
 .typing-dots { display: inline-flex; gap: 5px; align-items: center; min-height: 34px; padding-inline: 2px; }
 .typing-dots > span { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: typing 1.05s ease-in-out infinite; }
 .typing-dots > span:nth-child(2) { animation-delay: .12s; }
@@ -182,7 +179,7 @@ button:active:not(:disabled) { transform: translateY(1px); }
   .shell { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
   .sidebar { padding: 9px 16px; flex-direction: row; align-items: center; justify-content: space-between; border-right: 0; border-bottom: 1px solid var(--line); }
   .brand { padding: 0; }
-  .brand-icon { width: 32px; height: 32px; padding-left: 8px; }
+  .brand-icon { width: 32px; }
   .brand strong { font-size: 16px; }
   .brand small { margin-top: 0; }
   .new-chat { min-height: 38px; }
@@ -196,7 +193,6 @@ button:active:not(:disabled) { transform: translateY(1px); }
   h1 { font-size: clamp(43px, 11.5vw, 67px); }
   .hero-art { left: 54%; }
   .art-card { width: clamp(63px, 19vw, 100px); border-radius: 9px; }
-  .art-card-front b { font-size: 32px; }
   .lead { font-size: 13px; }
   .suggestions { grid-template-columns: 1fr; gap: 6px; }
   .suggestions button { grid-template-columns: auto 1fr auto; min-height: 45px; padding: 5px 8px; }

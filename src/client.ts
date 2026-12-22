@@ -44,7 +44,7 @@ function appendMessage(message: ChatMessage) {
     const author = document.createElement("div");
     author.className = "assistant-author";
     const mark = document.createElement("span");
-    mark.className = "assistant-mark";
+    mark.className = "ecell-mark assistant-mark";
     mark.setAttribute("aria-hidden", "true");
     author.append(mark, "E-Cell");
     author.setAttribute("aria-hidden", "true");

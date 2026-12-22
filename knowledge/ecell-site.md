@@ -68,6 +68,8 @@ Verified: 2026-12-22
 
 The EnGenius 3.0 event page says that edition concluded and mentions EnGenius 4.0 without a confirmed schedule. EnGenius 3.0 lists five challenges: Pitch Boxing on 30 August 2025, Shark Tank NITS, What If and CEO Roleplay on 31 August 2025, and Bech Ke Dikhao on 1 September 2025.
 
+EnGenius 3.0 competitions: Pitch Boxing; Shark Tank NITS; What If; CEO Roleplay; Bech Ke Dikhao.
+
 ## Shark Tank NITS startup pitch — EnGenius 3.0
 Source: https://www.ecellnits.org/ENGENIUS
 Verified: 2026-12-22
@@ -104,6 +106,8 @@ Verified: 2026-12-22
 
 Empresario, also written Empressario in one event description, was E-Cell's entrepreneurship module for Tecnoesis 2026, dated 16–18 January 2026. The five listed events were Startup Expo, Business Hackathon, Bid-Wise, Treasure Hunt and Adovation. This is a past edition's schedule.
 
+Empresario (Tecnoesis 2026) competitions: Startup Expo; Business Hackathon; Bid-Wise; Treasure Hunt; Adovation.
+
 ## Startup Expo — Empresario Tecnoesis 2026
 Source: https://www.ecellnits.org/EMPRESARIO
 Verified: 2026-12-22
@@ -139,6 +143,8 @@ Source: https://www.ecellnits.org/EIC-2026
 Verified: 2026-12-22
 
 EIC 2026 was E-Cell NIT Silchar's Monopoly-themed inter-branch business simulation. Its five listed events were Campus Capitalist, Boardroom Trivia, Chairman's Conclave, AdoShuffle and The Deal Room. Event subpages label their March 2026 dates tentative. An old Register Now button is not evidence of a current registration.
+
+EIC 2026 competitions: Campus Capitalist; Boardroom Trivia; Chairman's Conclave; AdoShuffle; The Deal Room.
 
 ## Campus Capitalist schedule and participants — EIC 2026
 Source: https://www.ecellnits.org/EIC-2026/campus-capitalist
@@ -181,6 +187,8 @@ Source: https://www.ecellnits.org/EMINENCE
 Verified: 2026-12-22
 
 The EMINENCE page marks 2025 as concluded. It describes case studies, brainstorming, business problem-solving and pitching. It names E-Questa, E-Hack and Founders × Funders. The page mentions Eminence 2026 without confirming dates, venue or an open registration.
+
+Eminence 2025 competitions: E-Questa; E-Hack; Founders × Funders.
 
 ## E-Questa entrepreneurship quiz — Eminence 2025
 Source: https://www.ecellnits.org/EMINENCE
