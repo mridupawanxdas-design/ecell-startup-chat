@@ -29,6 +29,7 @@ test("handles casual replies with no references while factual questions still re
 test("names the unverified detail and keeps an archived date out of future fallbacks", () => {
   const timeline = unconfirmedReply("Empressario 2027 ki dates kab update hongi?", "hinglish");
   assert.match(timeline, /Empresario 2027.*update kab aayega.*ecell@nits\.ac\.in/);
+  assert.equal(unconfirmedReply("Empressario 2027 ki dates kab update hongi?", "hi"), timeline);
   assert.equal(isUnconfirmedReply(timeline), true);
   assert.doesNotMatch(timeline, /officially announce|bata denge/i);
   const signup = unconfirmedReply("Is registration open for Business Hackathon 2027?", "en");
@@ -303,6 +304,8 @@ test("stores vectors in SQLite and retrieves both Hinglish and named campus topi
     assert.ok(posterDate.slice(0, 6).some(({ text }) => /9 April 2022 at noon/.test(text) && /10–11 April/.test(text)));
     const quiz = await retriever.search("Business Beats EIC 2025 quiz mein apni branch se kitne log bhej sakte the?", undefined, signal);
     assert.ok(quiz.slice(0, 6).some(({ text }) => /one team of up to four/.test(text) && /department's society/.test(text)));
+    const teamFit = await retriever.search("I like inviting founders and planning speaker sessions. Which E-Cell team is closer to that work?", undefined, signal);
+    assert.match(teamFit[0].title, /CurationXStartup/);
     const grouped = await retriever.search("unme jo jo competition hote hain wo", events, signal);
     for (const title of [/EnGenius 3.0/, /Empresario Tecnoesis 2026/, /EIC 2026 Entrepreneurship/, /Eminence 2025/]) {
       assert.ok(grouped.slice(0, 6).some((note) => title.test(note.title)));

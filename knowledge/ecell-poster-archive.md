@@ -80,6 +80,12 @@ Verified: 2026-12-22
 
 The Entrepreneur’s Escape poster advertises 28 January 2025 at 5:00 PM at the Startup Centre and names Piyush Agarwal and Saurabh Khutela as event leads. This is the EIC 2025 event, not The Deal Room from EIC 2026.
 
+## The Entrepreneur’s Escape — EIC 2025 signup and 15-minute puzzle rules
+Source: https://www.linkedin.com/posts/ecell-nit-silchar_breaking-the-loop-escape-the-startup-is-activity-7288220706323013635-6UyS
+Verified: 2026-12-22
+
+The E-Cell announcement calls the EIC 2025 puzzle challenge Breaking the Loop: Escape the Startup and lists the same leads as the Entrepreneur’s Escape poster. Students registered with their department's society. Each branch could send one team of four. Teams had 15 minutes to find and solve clues, could use materials provided at the venue, and could not use mobile phones. This 15-minute rule belongs to the EIC 2025 escape event; it does not establish the sprint duration for EIC 2026’s Deal Room.
+
 ## EIC 2026 main poster — printed date and sub-event dates
 Source: https://github.com/Ecell-NITS/ecell-website-2026/blob/1727a8e2363f08ed65426e98d52538c7550e4fad/public/EIC/main_poster.webp
 Verified: 2026-12-22
@@ -116,11 +122,17 @@ Verified: 2026-12-22
 
 The brochure distinguishes four creative teams. Design produces visual materials such as posters, brochures, event branding and certificates. Videography plans shoots and edits promotional videos, event films and reels. Publicity promotes events and sponsors through campus campaigns and short-form media. Content writes social posts, official communications and scripts for events and speaker sessions.
 
-## Recruitment brochure 2026 — CurationXStartup, event operations and outreach
+## Recruitment brochure 2026 — CurationXStartup founder outreach and speaker sessions
 Source: https://www.ecellnits.org/EcellRecruitmentBrochure2026.pdf#page=25
 Verified: 2026-12-22
 
-CurationXStartup researches and contacts speakers, entrepreneurs and practitioners, then plans and hosts talks and webinars. Event Management converts event objectives into operating plans and coordinates delivery with other clubs. Collaboration and Outreach builds relationships with outside E-Cells, institutions and industry partners, and promotes events through those networks. These are the descriptions in the recruitment brochure, not an application or interview schedule.
+CurationXStartup researches and contacts prospective speakers, founders and industry practitioners. It serves as the point of contact for guests, and plans, schedules and hosts speaker sessions and webinars.
+
+## Recruitment brochure 2026 — Event Management and Collaboration and Outreach
+Source: https://www.ecellnits.org/EcellRecruitmentBrochure2026.pdf#page=29
+Verified: 2026-12-22
+
+Event Management converts event objectives into operating plans and coordinates delivery with other clubs. Collaboration and Outreach builds relationships with outside E-Cells, institutions and industry partners, and promotes events through those networks. These are team responsibilities, not an application or interview schedule.
 
 ## Recruitment brochure 2026 — Technical Team tools and projects
 Source: https://www.ecellnits.org/EcellRecruitmentBrochure2026.pdf#page=33

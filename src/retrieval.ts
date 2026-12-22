@@ -34,6 +34,14 @@ const competitionLineups = chunks.flatMap((chunk) => {
 });
 const eventOverview = chunks.find(({ title }) => title === "E-Cell initiatives and event families");
 const registrationGuide = chunks.find(({ title }) => title.startsWith("Startup registration in India — end-to-end"));
+const departmentNotes = chunks.filter(({ title }) => title.startsWith("Recruitment brochure 2026 —"));
+const departmentTopics: Array<[RegExp, RegExp]> = [
+  [/\b(speakers?|webinars?|inviting founders|guest sessions?|curation\w*)\b/i, /CurationXStartup/],
+  [/\b(sponsor\w*|brand partnerships?|marketing)\b/i, /sponsor and partner/],
+  [/\b(design|visual|posters?|writing|scripts?|videography|filming|edit\w* videos?|reels?|publicity)\b/i, /design, video/],
+  [/\b(logistics|operations|event management|outreach|collaborat\w*)\b/i, /Event Management/],
+  [/\b(web development|coding|building websites|technical|software)\b/i, /Technical Team/],
+];
 const publishedTeamDeviceRules = chunks.flatMap(({ text }) => {
   const record = text.match(/^Team and phone rules for (.+) \((20\d\d|[^)]+ 20\d\d)\): one team of (\w+) per branch; phones prohibited during the activity\.$/m);
   return record ? [{ name: record[1], edition: record[2], size: record[3] }] : [];
@@ -381,6 +389,10 @@ export function createRetriever(keys: string[]) {
       const processGuide = registrationGuide && incorporationTopic.test(context) &&
         (progression.test(question.trim()) || /\b(?:all|full|checklist|steps?|process|kaise)\b/i.test(question))
         ? [registrationGuide] : [];
+      const roleQuestion = /\b(team|department|role|wing|committee|kaunsi team|konsi team)\b/i.test(question) &&
+        /\b(which|what does|where|best|closer|suit\w*|work|do(?:es)?|does what|fit|karti|karta|kaun|kaunsi|konsi)\b/i.test(question);
+      const roleNotes = roleQuestion ? departmentNotes.filter(({ title }) =>
+        departmentTopics.some(([query, topic]) => query.test(question) && topic.test(title))) : [];
       const localQuery = localEmbedding(context);
       const similar = localQuery ? distinctParents(local.all(localQuery) as unknown as Hit[], 0.86) : [];
       let meanings: Hit[] = [];
@@ -413,7 +425,7 @@ export function createRetriever(keys: string[]) {
         /\b(heads?|president|core team|secretar\w*|leadership|roster)\b/i.test(teamContext);
       const historical = /\b(20\d{2}|former|previous|past|last year)\b/i.test(question);
       const ranked = [...scores].sort((a, b) => b[1] - a[1]).map(([id]) => id);
-      const priority = teamLookup && !historical ? roster : [...lineups, ...processGuide];
+      const priority = teamLookup && !historical ? roster : [...roleNotes, ...lineups, ...processGuide];
       const ordered = [...new Set([...priority.map(({ id }) => id), ...ranked])];
       return ordered.slice(0, 10).map((id) => chunks[id - 1]);
     },
