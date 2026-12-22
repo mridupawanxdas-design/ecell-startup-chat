@@ -3,7 +3,7 @@ import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import * as sqliteVec from "sqlite-vec";
-import { DEFAULT_EMBEDDING, DIMENSIONS, embed, geminiKeys } from "./llm.js";
+import { DEFAULT_EMBEDDING, DIMENSIONS, OPENROUTER_EMBEDDING, ProviderError, embed, embedWithOpenRouter, geminiKeys } from "./llm.js";
 
 type Chunk = { id: number; title: string; source: string; verified: string; text: string };
 type Hit = { id: number; distance?: number };
@@ -11,9 +11,11 @@ type PreviousTurn = { question: string; answer: string };
 
 const directory = resolve(process.env.DATA_DIR || "data");
 const model = process.env.GEMINI_EMBEDDING_MODEL || DEFAULT_EMBEDDING;
+const routerKey = process.env.OPENROUTER_API_KEY?.trim();
 const memory = readdirSync("knowledge").filter((file) => file.endsWith(".md")).sort()
   .map((file) => readFileSync(resolve("knowledge", file), "utf8").replace(/\r\n/g, "\n"));
 const revision = createHash("sha256").update(JSON.stringify(memory)).update(model).update("schema-2").digest("hex");
+const routerRevision = revision + ":" + OPENROUTER_EMBEDDING;
 const chunks: Chunk[] = memory.flatMap((file) => file.split(/^## /m).slice(1)).map((section, index) => {
   const [title, sourceLine, dateLine, ...paragraphs] = section.trim().split("\n");
   const source = sourceLine?.match(/^Source: (https:\/\/\S+)$/)?.[1];
@@ -63,12 +65,12 @@ function revisionOf(db: DatabaseSync, name: string) {
   return db.prepare("SELECT revision FROM metadata WHERE name = ?").get(name)?.revision;
 }
 
-function replaceIndex(db: DatabaseSync, name: "lexical" | "vectors", write: () => void) {
+function replaceIndex(db: DatabaseSync, name: "lexical" | "vectors", write: () => void, version = revision) {
   db.exec("BEGIN IMMEDIATE");
   try {
     db.exec("DELETE FROM " + name);
     write();
-    db.prepare("INSERT OR REPLACE INTO metadata VALUES (?, ?)").run(name, revision);
+    db.prepare("INSERT OR REPLACE INTO metadata VALUES (?, ?)").run(name, version);
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
@@ -81,15 +83,26 @@ export async function buildIndex() {
   if (!keys.length) throw new Error("Set GEMINI_API_KEY_1 before indexing the knowledge base.");
   const db = openIndex();
   try {
-    if (revisionOf(db, "vectors") === revision) return chunks.length;
-    const embeddings: Float32Array[] = [];
-    for (let start = 0; start < chunks.length; start += 16) {
-      embeddings.push(...await embed(keys, model, chunks.slice(start, start + 16), "RETRIEVAL_DOCUMENT"));
+    if ([revision, routerRevision].includes(String(revisionOf(db, "vectors")))) return chunks.length;
+    let version = revision;
+    let embeddings: Float32Array[] = [];
+    try {
+      for (let start = 0; start < chunks.length; start += 16) {
+        embeddings.push(...await embed(keys, model, chunks.slice(start, start + 16), "RETRIEVAL_DOCUMENT"));
+      }
+    } catch (error) {
+      if (!routerKey || !(error instanceof ProviderError) || error.status !== 429) throw error;
+      embeddings = [];
+      version = routerRevision;
+      for (let start = 0; start < chunks.length; start += 16) {
+        const inputs = chunks.slice(start, start + 16).map(({ title, text }) => title + "\n" + text);
+        embeddings.push(...await embedWithOpenRouter(routerKey, inputs));
+      }
     }
     replaceIndex(db, "vectors", () => {
       const insert = db.prepare("INSERT INTO vectors(rowid, embedding) VALUES (?, ?)");
       for (const [index, chunk] of chunks.entries()) insert.run(BigInt(chunk.id), embeddings[index]);
-    });
+    }, version);
     return chunks.length;
   } finally {
     db.close();
@@ -175,9 +188,11 @@ export function createRetriever(keys: string[]) {
   const semantic = db.prepare("SELECT rowid AS id, distance FROM vectors WHERE embedding MATCH ? AND k = 24 ORDER BY distance");
   const countVectors = db.prepare("SELECT COUNT(*) AS value FROM vectors");
   const cache = new Map<string, { value: Float32Array; expires: number }>();
-  const indexed = () => revisionOf(db, "vectors") === revision;
+  const vectorVersion = () => revisionOf(db, "vectors");
+  const indexed = () => [revision, routerRevision].includes(String(vectorVersion()));
   return {
     indexed,
+    vectorModel: () => indexed() ? vectorVersion() === routerRevision ? OPENROUTER_EMBEDDING : model : null,
     count: chunks.length,
     vectorCount: () => indexed() ? Number(countVectors.get()?.value ?? 0) : 0,
     close: () => db.close(),
@@ -194,7 +209,8 @@ export function createRetriever(keys: string[]) {
       const previousTopic = prior ? (lexical.all(prior) as unknown as Hit[]).slice(0, 3) : [];
       const titleMatches = exactTitleMatches(question);
       let meanings: Hit[] = [];
-      if (indexed() && keys.length) {
+      const useRouter = vectorVersion() === routerRevision;
+      if (indexed() && (useRouter ? routerKey : keys.length)) {
         try {
           const saved = cache.get(context);
           let vector = saved && saved.expires > Date.now() ? saved.value : undefined;
@@ -202,8 +218,10 @@ export function createRetriever(keys: string[]) {
             cache.delete(context);
             cache.set(context, saved);
           } else {
-            const [value] = await embed(keys, model, [{ text: context }], "RETRIEVAL_QUERY",
-              AbortSignal.any([signal, AbortSignal.timeout(titleMatches.length ? 4500 : 8500)]));
+            const querySignal = AbortSignal.any([signal, AbortSignal.timeout(titleMatches.length ? 4500 : 8500)]);
+            const [value] = useRouter && routerKey
+              ? await embedWithOpenRouter(routerKey, [context], querySignal)
+              : await embed(keys, model, [{ text: context }], "RETRIEVAL_QUERY", querySignal);
             vector = value;
             if (cache.size >= 100) cache.delete(cache.keys().next().value!);
             cache.set(context, { value, expires: Date.now() + 5 * 60_000 });

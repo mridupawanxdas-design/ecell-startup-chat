@@ -109,6 +109,23 @@ type GeminiEvent = {
   candidates?: { finishReason?: string; content?: { parts?: { text?: string; thought?: boolean }[] } }[];
 };
 
+export const OPENROUTER_EMBEDDING = "nvidia/nemotron-3.5-embed-1b:free";
+
+export async function embedWithOpenRouter(key: string, input: string[], signal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(20_000);
+  const response = await post("https://openrouter.ai/api/v1/embeddings", { Authorization: "Bearer " + key },
+    { model: OPENROUTER_EMBEDDING, input, encoding_format: "float" },
+    signal ? AbortSignal.any([timeout, signal]) : timeout);
+  const { data } = await response.json() as { data?: { index: number; embedding: number[] }[] };
+  const ordered = data?.slice().sort((a, b) => a.index - b.index);
+  if (!ordered || ordered.length !== input.length || !ordered.every(({ index, embedding }, position) =>
+    index === position && Array.isArray(embedding) && embedding.length >= DIMENSIONS &&
+    embedding.every(Number.isFinite) && embedding.slice(0, DIMENSIONS).some((value) => value !== 0))) {
+    throw new ProviderError(502, "OpenRouter returned invalid embeddings.");
+  }
+  return ordered.map(({ embedding }) => new Float32Array(embedding.slice(0, DIMENSIONS)));
+}
+
 type OpenRouterEvent = {
   error?: { code?: string | number };
   choices?: { finish_reason?: string | null; delta?: { content?: string | null } }[];
