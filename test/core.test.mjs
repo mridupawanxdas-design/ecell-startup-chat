@@ -159,7 +159,15 @@ test("stores vectors in SQLite and retrieves both Hinglish and named campus topi
     });
     return Response.json({ embeddings });
   });
-  const { buildIndex, createRetriever } = await import("../dist/retrieval.js");
+  const { buildIndex, createRetriever, publishedRosterAnswer } = await import("../dist/retrieval.js");
+  const rosterQuestion = "Who are the current heads of E-Cell NIT Silchar?";
+  const roster = publishedRosterAnswer(rosterQuestion, "2026-12-22");
+  assert.match(roster, /Shreya Agarwala/);
+  assert.match(roster, /Dhruba Kumar Agarwalla/);
+  assert.match(roster, /Himanshi Agarwal/);
+  assert.doesNotMatch(roster, /Dev Mehrotra/);
+  assert.equal(publishedRosterAnswer(rosterQuestion, "2027-09-01"), undefined);
+  assert.equal(publishedRosterAnswer("Who headed E-Cell NIT Silchar in 2024?", "2026-12-22"), undefined);
   assert.ok(await buildIndex() >= 20);
   const retriever = createRetriever(["test-key"]);
   try {

@@ -6,7 +6,7 @@ import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import { ProviderError, complete, geminiKeys, generationRoutes, type GContent } from "./llm.js";
 import { parseGroundedDraft, unconfirmedReply, verifiedReply, VERIFY_SYSTEM, withoutCitationMarkers } from "./grounding.js";
-import { buildIndex, createRetriever } from "./retrieval.js";
+import { buildIndex, createRetriever, publishedRosterAnswer } from "./retrieval.js";
 
 const keys = geminiKeys();
 const routes = generationRoutes();
@@ -62,11 +62,12 @@ function parseChat(body: unknown) {
 
 let active = 0;
 app.post("/api/chat", async (req, res) => {
-  const chat = parseChat(req.body);
-  if (!chat) {
+  const parsedChat = parseChat(req.body);
+  if (!parsedChat) {
     res.status(400).json({ message: "Send a question of up to 2,000 characters." });
     return;
   }
+  const chat = parsedChat;
   if (!routes.length && !preview) {
     res.status(503).json({ message: "The chat needs a model API key before it can reply." });
     return;
@@ -93,6 +94,14 @@ app.post("/api/chat", async (req, res) => {
   }
 
   try {
+    const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(new Date());
+    const rosterAnswer = publishedRosterAnswer(chat.message, today);
+    if (rosterAnswer) {
+      startStream();
+      await send({ type: "delta", text: rosterAnswer });
+      await send({ type: "done" });
+      return;
+    }
     const priorQuestion = chat.history.at(-2)?.parts[0]?.text;
     const priorAnswer = chat.history.at(-1)?.parts[0]?.text;
     const previous = priorQuestion && priorAnswer ? { question: priorQuestion, answer: priorAnswer } : undefined;
@@ -103,26 +112,31 @@ app.post("/api/chat", async (req, res) => {
       await send({ type: "done" });
       return;
     }
-    const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(new Date());
-    const contents = [...chat.history, {
-      role: "user" as const,
-      parts: [{ text: JSON.stringify({
-        today,
-        question: chat.message,
-        references: sources.map(({ title, verified, text }, index) => ({ number: index + 1, title, verified, text })),
-      }) }],
-    }];
-    let generated = "";
-    try {
-      generated = await complete(routes, system, contents, AbortSignal.any([signal, AbortSignal.timeout(28_000)]),
-        { maxTokens: 1100, temperature: 0.25 });
-    } catch (error) {
-      signal.throwIfAborted();
-      if (error instanceof ProviderError && error.blocked) throw error;
-    }
-    const draft = parseGroundedDraft(generated, sources);
-    let answer = unconfirmedReply(chat.message, draft.language);
-    if ("answer" in draft) {
+    async function groundedAttempt(notes: typeof sources, retry: boolean) {
+      const contents: GContent[] = [...chat.history, {
+        role: "user",
+        parts: [{ text: JSON.stringify({
+          today,
+          question: chat.message,
+          references: notes.map(({ title, verified, text }, index) => ({ number: index + 1, title, verified, text })),
+        }) }],
+      }];
+      const instructions = retry ? system +
+        "\n\nCheck every supplied record. Use separate verbatim quotes for facts from different records. Return any requested fact you can confirm, even if another detail is missing." : system;
+      let generated: string;
+      try {
+        generated = await complete(routes, instructions, contents,
+          AbortSignal.any([signal, AbortSignal.timeout(retry ? 12_000 : 24_000)]),
+          { maxTokens: 1600, temperature: 0.15 });
+      } catch (error) {
+        signal.throwIfAborted();
+        if (error instanceof ProviderError && error.blocked) throw error;
+        console.warn("Grounded draft unavailable", { retry });
+        return { answer: unconfirmedReply(chat.message, ""), accepted: false };
+      }
+      const draft = parseGroundedDraft(generated, notes);
+      const fallback = unconfirmedReply(chat.message, draft.language);
+      if (!("answer" in draft)) return { answer: fallback, accepted: false };
       try {
         const verdict = await complete(routes, VERIFY_SYSTEM, [{
           role: "user",
@@ -130,13 +144,20 @@ app.post("/api/chat", async (req, res) => {
             today, question: chat.message, previous,
             answer: draft.answer, evidence: draft.evidence,
           }) }],
-        }], AbortSignal.any([signal, AbortSignal.timeout(13_000)]), { maxTokens: 40, temperature: 0 });
-        answer = verifiedReply(draft, verdict, chat.message);
+        }], AbortSignal.any([signal, AbortSignal.timeout(retry ? 9_000 : 13_000)]),
+        { maxTokens: 40, temperature: 0 });
+        const answer = verifiedReply(draft, verdict, chat.message);
+        return { answer, accepted: answer !== fallback };
       } catch {
-        // Treat an unavailable verification pass as unconfirmed.
         signal.throwIfAborted();
+        console.warn("Grounding verification unavailable", { retry });
+        return { answer: fallback, accepted: false };
       }
     }
+
+    const first = await groundedAttempt(sources, false);
+    const answer = first.accepted ? first.answer :
+      (await groundedAttempt(await retrieval.search(chat.message, previous, signal, true), true)).answer;
     startStream();
     await send({ type: "delta", text: answer });
     await send({ type: "done" });

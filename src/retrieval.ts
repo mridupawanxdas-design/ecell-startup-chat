@@ -26,6 +26,24 @@ const chunks: Chunk[] = memory.flatMap((file) => file.split(/^## /m).slice(1)).m
 });
 if (!chunks.length) throw new Error("No source sections were found.");
 
+// Only these published tables define the current student leadership roster.
+const roster = chunks.filter(({ source, title }) => source === "https://www.ecellnits.org/team" &&
+  /^E-Cell NIT Silchar 2026–2027 (?:leadership and technical heads|department heads)$/.test(title));
+const rosterRows = roster.flatMap(({ text }) => [...text.matchAll(/^\| ([^|]+?) \| ([^|]+?) \|$/gm)]
+  .filter(([, role]) => role !== "---" && !/^(?:Role|Department or role)$/.test(role))
+  .map(([, role, names]) => ({ role, names })));
+const groupQuestion = /^(?:(?:who (?:are|is) (?:the )?|list (?:the )?|show me (?:the )?)(?:current )?(?:(?:core )?team|(?:department )?heads|leadership) (?:of|at) (?:e[ -]?cell (?:nit silchar|nits)|nit silchar e[ -]?cell)|(?:e[ -]?cell (?:nit silchar|nits)|nit silchar e[ -]?cell) (?:ke )?(?:current )?(?:heads|core team) (?:kaun (?:hai|hain)|kaun kaun hain))$/i;
+
+export function publishedRosterAnswer(question: string, today: string) {
+  if (today < "2026-07-01" || today >= "2027-07-01" || roster.length !== 2 || rosterRows.length < 15) return;
+  const clean = question.trim().replace(/[?.!]+$/, "").replace(/\s+/g, " ");
+  if (!groupQuestion.test(clean)) return;
+  const heading = /\bkaun\b/i.test(clean)
+    ? "E-Cell NIT Silchar ki **2026–27 core team** ke heads:"
+    : "Here are the **2026–27 E-Cell NIT Silchar leads**:";
+  return heading + "\n\n" + rosterRows.map(({ role, names }) => "- **" + role + "** — " + names).join("\n");
+}
+
 function openIndex() {
   mkdirSync(directory, { recursive: true });
   const db = new DatabaseSync(resolve(directory, "knowledge.sqlite"), { allowExtension: true });
@@ -163,7 +181,7 @@ export function createRetriever(keys: string[]) {
     count: chunks.length,
     vectorCount: () => indexed() ? Number(countVectors.get()?.value ?? 0) : 0,
     close: () => db.close(),
-    async search(question: string, previous: PreviousTurn | undefined, signal: AbortSignal) {
+    async search(question: string, previous: PreviousTurn | undefined, signal: AbortSignal, broader = false) {
       const followUp = question.length < 34 ||
         /\b(it|that one|these|those|this one|next step|uske|iska|iske|uska|usi|ussi|us route|uss route|aur kya)\b/i.test(question);
       const context = previous && followUp
@@ -202,8 +220,13 @@ export function createRetriever(keys: string[]) {
       for (const [hits, weight] of [[keywords, 1.2], [meanings, 1.05], [previousTopic, 0.9], [titleMatches, 1.35]] as const) {
         hits.forEach(({ id }, index) => scores.set(id, (scores.get(id) ?? 0) + weight / (20 + index + 1)));
       }
-      const limit = titleMatches.length && titleMatches.length < 4 ? 5 : 10;
-      return [...scores].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([id]) => chunks[id - 1]);
+      const limit = !broader && titleMatches.length && titleMatches.length < 4 ? 5 : 10;
+      const teamLookup = /\b(ecell|e[ -]cell|nits|nit silchar)\b/i.test(context) &&
+        /\b(heads?|president|team|secretar\w*|leadership|roster)\b/i.test(context);
+      const historical = /\b(20\d{2}|former|previous|past|last year)\b/i.test(question);
+      const ranked = [...scores].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+      const ordered = teamLookup && !historical ? [...new Set([...roster.map(({ id }) => id), ...ranked])] : ranked;
+      return ordered.slice(0, limit).map((id) => chunks[id - 1]);
     },
   };
 }
