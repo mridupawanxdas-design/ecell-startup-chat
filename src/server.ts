@@ -1,6 +1,7 @@
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import express, { type Response } from "express";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
@@ -188,8 +189,21 @@ const port = Number(process.env.PORT || 3000);
 const host = process.env.HOST || "127.0.0.1";
 const server = app.listen(port, host, () => console.log("E-Cell chat listening on http://" + host + ":" + port));
 if (process.env.ECELL_AUTO_INDEX === "1" && keys.length && !retrieval.indexed()) {
-  void buildIndex().then((count) => console.log("Vector index ready for " + count + " knowledge sections."))
-    .catch(() => console.warn("Vector index unavailable. Chat will use keyword retrieval."));
+  void (async () => {
+    for (const wait of [0, 5000, 15_000, 45_000]) {
+      if (wait) await delay(wait, undefined, { ref: false });
+      try {
+        const count = await buildIndex();
+        console.log("Vector index ready for " + count + " knowledge sections.");
+        return;
+      } catch (error) {
+        console.warn("Vector index unavailable. Chat will use keyword retrieval.", {
+          providerStatus: error instanceof ProviderError ? error.status : undefined,
+          errorType: error instanceof Error ? error.name : "Unknown",
+        });
+      }
+    }
+  })();
 }
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => server.close(() => retrieval.close()));
