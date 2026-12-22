@@ -288,7 +288,7 @@ The EnGenius 5.0 What If announcement listed a deadline of noon on 5 September 2
 Source: https://www.linkedin.com/posts/ecell-nit-silchar_entrepreneurship-and-innovation-challenge-activity-7288101030624473089-WVci
 Verified: 2026-12-22
 
-E-Cell announced Campus Rewired as an EIC 2025 pitch event. Teams proposed a solution to a campus problem using an element from their engineering branch. The listed format was a 5–6 minute pitch and 3 minutes of judges' questions.
+E-Cell announced Campus Rewired as an EIC 2025 pitch event. Each branch could send one team of three to five through its department's society, with at least one third- or fourth-year student. Teams proposed a solution to a campus problem incorporating an element from their branch and prepared 9–10 slides. The format called for formal dress, a 5–6 minute pitch and three minutes of judges' questions.
 
 ## E-Cell NIT Silchar official website source project
 Source: https://github.com/Ecell-NITS/ecell-website-2026

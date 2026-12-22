@@ -309,7 +309,8 @@ for (const { id, title } of chunks) {
 
 function exactTitleMatches(question: string) {
   const scores = new Map<number, number>();
-  for (const [phrase, length] of namePhrases(question)) {
+  const lookup = question.replace(/\bempressario\b/gi, "Empresario").replace(/\bsri\s*gen\b/gi, "Srijan");
+  for (const [phrase, length] of namePhrases(lookup)) {
     for (const id of titleIndex.get(phrase) ?? []) {
       scores.set(id, Math.max(scores.get(id) ?? 0, length));
     }

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { DIMENSIONS, ProviderError, generate, geminiKeys, generationRoutes, withFailover } from "../dist/llm.js";
-import { parseGroundedDraft, quickCourtesyReply, unconfirmedReply, verifiedReply } from "../dist/grounding.js";
+import { isUnconfirmedReply, parseGroundedDraft, quickCourtesyReply, unconfirmedReply, verifiedReply } from "../dist/grounding.js";
 
 test("handles casual replies with no references while factual questions still require evidence", () => {
   for (const message of [" hlo!! ", "hello", "heloooo"]) {
@@ -24,6 +24,19 @@ test("handles casual replies with no references while factual questions still re
   for (const answer of ["We’ll let you know when it opens.", "Jaise hi update aayega, hum bata denge!"]) {
     assert.deepEqual(parseGroundedDraft(JSON.stringify({ status: "casual", language: "hinglish", answer }), []), { language: "hinglish" });
   }
+});
+
+test("names the unverified detail and keeps an archived date out of future fallbacks", () => {
+  const timeline = unconfirmedReply("Empressario 2027 ki dates kab update hongi?", "hinglish");
+  assert.match(timeline, /Empresario 2027.*update kab aayega.*ecell@nits\.ac\.in/);
+  assert.equal(isUnconfirmedReply(timeline), true);
+  assert.doesNotMatch(timeline, /officially announce|bata denge/i);
+  const signup = unconfirmedReply("Is registration open for Business Hackathon 2027?", "en");
+  assert.match(signup, /registration details for Business Hackathon 2027.*ecell@nits\.ac\.in/);
+  assert.doesNotMatch(signup, /dates|closed/i);
+  const prior = { question: "Srijan 2027 kaisa event hai?", answer: "Srijan is the E-Cell entrepreneurship summit." };
+  assert.match(unconfirmedReply("Where is it?", "en", prior), /venue for Srijan 2027/);
+  assert.deepEqual(parseGroundedDraft('{"status":"unknown","language":"en","missing":"rules","answer":"Fake fact"}', []), { language: "en", missing: "rules" });
 });
 
 test("accepts a verbatim evidence quote and keeps numbered citations out of the reply", () => {
@@ -286,6 +299,10 @@ test("stores vectors in SQLite and retrieves both Hinglish and named campus topi
     assert.match(dealRoomFollowUp[0].title, /The Deal Room/);
     const assamOptions = await retriever.search("What funding options could suit an early-stage startup in Assam?", undefined, signal);
     assert.ok(assamOptions.slice(0, 5).some(({ title, text }) => title.includes("Idea2POC") && text.includes("₹25 lakh")));
+    const posterDate = await retriever.search("Srijan 3.0 mein Stock Market Simulation ke liye last entry kab thi?", undefined, signal);
+    assert.ok(posterDate.slice(0, 6).some(({ text }) => /9 April 2022 at noon/.test(text) && /10–11 April/.test(text)));
+    const quiz = await retriever.search("Business Beats EIC 2025 quiz mein apni branch se kitne log bhej sakte the?", undefined, signal);
+    assert.ok(quiz.slice(0, 6).some(({ text }) => /one team of up to four/.test(text) && /department's society/.test(text)));
     const grouped = await retriever.search("unme jo jo competition hote hain wo", events, signal);
     for (const title of [/EnGenius 3.0/, /Empresario Tecnoesis 2026/, /EIC 2026 Entrepreneurship/, /Eminence 2025/]) {
       assert.ok(grouped.slice(0, 6).some((note) => title.test(note.title)));

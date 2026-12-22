@@ -4,7 +4,13 @@ Snapshot taken 22 December 2026. The crawl used the official website sitemap, li
 
 The GitHub inventory covered all 19 public repositories listed by Ecell-NITS, including two empty repositories. The default-branch snapshots contained 2066 files. The scan downloaded 977 candidate text files for review. An inventory entry establishes the presence of a file, and the request log establishes a page's status at the time of the crawl.
 
-The searchable collection contains reviewed public facts relevant to E-Cell, with a source and an edition or context where available. Coverage includes active public pages, archived event schedules and rules, role rosters, alumni profiles, blog summaries, and materials from the named Srijan editions. The audit did not extract every binary asset or scan every branch and commit. Placeholder data, unverified dates, internal implementation details, and applicant or account data are outside the indexed collection. Public rules and published signup instructions may be indexed without querying private registration records.
+The searchable collection contains reviewed public facts relevant to E-Cell, with a source and an edition or context where available. Coverage includes active public pages, archived event schedules and rules, role rosters, alumni profiles, blog summaries, and materials from the named Srijan editions. Placeholder data, unverified dates, internal implementation details, and applicant or account data are outside the indexed collection. Public rules and published signup instructions may be indexed without querying private registration records.
+
+## Poster, PDF and older-branch pass
+
+The second pass enumerated 136 public branch heads across the organisation. It compared 65 non-default branch trees against the previously reviewed default snapshots for the five event-site repositories: `ecell-website-2026`, `e-cell-website-22`, `Srijan-22-Website`, `Srigen-2023` and `Incand24-frontend`. It also checked selected event-related branches of the registration repositories. The comparison was at the branch tips, not each intervening commit.
+
+The review prioritized event artwork and public content files over gallery photos, technical assets and duplicates. It used OCR to triage posters, visual checks to confirm important details, and text extraction and rendered pages from the 41-page recruitment brochure. The indexed notes include poster cutoffs and prize announcements, the EIC 2025 dates and venues from earlier branches, brochure department roles, and the institute newsletter's Tecnoesis recap. A November 2025 Empresario plan remains labelled as a branch draft. The public default-branch sitemap, source files, development branches, and past posters do not prove future intake.
 
 ## Repository snapshots
 

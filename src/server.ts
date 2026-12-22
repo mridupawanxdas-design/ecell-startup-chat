@@ -121,7 +121,7 @@ app.post("/api/chat", async (req, res) => {
     const sources = await retrieval.search(chat.message, previous, signal);
     if (preview) {
       startStream();
-      await send({ type: "delta", text: unconfirmedReply(chat.message, "") });
+      await send({ type: "delta", text: unconfirmedReply(chat.message, "", previous) });
       await send({ type: "done" });
       return;
     }
@@ -146,10 +146,10 @@ app.post("/api/chat", async (req, res) => {
         signal.throwIfAborted();
         if (error instanceof ProviderError && error.blocked) throw error;
         console.warn("Grounded draft unavailable", { retry });
-        return { answer: unconfirmedReply(chat.message, ""), accepted: false };
+        return { answer: unconfirmedReply(chat.message, "", previous), accepted: false };
       }
       const draft = parseGroundedDraft(generated, notes);
-      const fallback = unconfirmedReply(chat.message, draft.language);
+      const fallback = unconfirmedReply(chat.message, draft.language, previous, "missing" in draft ? draft.missing : undefined);
       if (!("answer" in draft)) {
         console.info("Chat draft had no usable answer", { retry, references: notes.length });
         return { answer: fallback, accepted: false };
@@ -165,7 +165,7 @@ app.post("/api/chat", async (req, res) => {
           }) }],
         }], AbortSignal.any([signal, AbortSignal.timeout(retry ? 9_000 : 13_000)]),
         { maxTokens: 40, temperature: 0 });
-        const answer = verifiedReply(draft, verdict, chat.message);
+        const answer = verifiedReply(draft, verdict, chat.message, previous);
         if (answer === fallback) console.info("Chat draft did not pass verification", { retry });
         return { answer, accepted: answer !== fallback };
       } catch {
