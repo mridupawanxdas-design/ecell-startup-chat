@@ -206,7 +206,7 @@ export function createRetriever(keys: string[]) {
     async search(question: string, previous: PreviousTurn | undefined, signal: AbortSignal) {
       const titleMatches = exactTitleMatches(question);
       const followUp = !titleMatches.length && (question.length < 34 ||
-        /\b(it|that one|these|those|this one|next step|uske|iska|iske|uska|usi|ussi|us route|uss route|aur kya)\b/i.test(question));
+        /\b(it|that one|these|those|this one|next step|uske|iske|uska|iska|usme|isme|usi|ussi|us route|uss route|aur kya)\b/i.test(question));
       const context = previous && followUp
         ? question + "\nPrevious question: " + previous.question.slice(0, 250) +
           "\nPrevious answer: " + previous.answer.slice(0, 400)
@@ -249,8 +249,9 @@ export function createRetriever(keys: string[]) {
       for (const [hits, weight] of [[keywords, 1.2], [meanings, 1.05], [previousTopic, 0.9], [previousTitles, 1.1], [titleMatches, 1.35]] as const) {
         hits.forEach(({ id }, index) => scores.set(id, (scores.get(id) ?? 0) + weight / (20 + index + 1)));
       }
-      const teamLookup = /\b(ecell|e[ -]cell|nits|nit silchar)\b/i.test(context) &&
-        /\b(heads?|president|team|secretar\w*|leadership|roster)\b/i.test(context);
+      const teamContext = previous && followUp ? `${question}\n${previous.question}` : question;
+      const teamLookup = /\b(ecell|e[ -]cell|nits|nit silchar)\b/i.test(teamContext) &&
+        /\b(heads?|president|core team|secretar\w*|leadership|roster)\b/i.test(teamContext);
       const historical = /\b(20\d{2}|former|previous|past|last year)\b/i.test(question);
       const ranked = [...scores].sort((a, b) => b[1] - a[1]).map(([id]) => id);
       const ordered = teamLookup && !historical ? [...new Set([...roster.map(({ id }) => id), ...ranked])] : ranked;

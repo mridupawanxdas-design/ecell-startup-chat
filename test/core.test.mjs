@@ -228,6 +228,11 @@ test("stores vectors in SQLite and retrieves both Hinglish and named campus topi
       answer: "Deadline 10 January 2026 thi.",
     }, signal);
     assert.match(eventFollowUp[0].title, /Business Hackathon/);
+    const dealRoomFollowUp = await retriever.search("Achha, usme team mein kitne log the aur phone use allowed tha kya?", {
+      question: "EIC 2026 ke The Deal Room mein kaise register karte the?",
+      answer: unconfirmedReply("kaise register karte the?", "hinglish"),
+    }, signal);
+    assert.match(dealRoomFollowUp[0].title, /The Deal Room/);
     const assamOptions = await retriever.search("What funding options could suit an early-stage startup in Assam?", undefined, signal);
     assert.ok(assamOptions.slice(0, 5).some(({ title, text }) => title.includes("Idea2POC") && text.includes("₹25 lakh")));
   } finally {
