@@ -105,13 +105,15 @@ export function createRetriever(keys: string[]) {
     count: chunks.length,
     close: () => db.close(),
     async search(question: string, previousQuestion: string | undefined, signal: AbortSignal) {
-      const followUp = Boolean(previousQuestion && question.length < 150);
+      const followUp = Boolean(previousQuestion && (question.length < 34 ||
+        /\b(it|that one|these|those|this one|next step|uske|iska|iske|uska|aur kya)\b/i.test(question)));
       const context = followUp ? question + "\nPrevious question: " + previousQuestion?.slice(0, 250) : question;
       const expanded = context + " " + aliases.filter(([rule]) => rule.test(context)).map(([, words]) => words).join(" ");
-      const terms = [...new Set(expanded.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? [])]
+      const terms = [...new Set(expanded.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]+/gu) ?? [])]
         .filter((term) => !stop.has(term)).slice(0, 38);
-      if (terms.length === 0) return [];
-      const keywords = lexical.all(terms.map((word) => '"' + word + '"').join(" OR ")) as unknown as Hit[];
+      const keywords = terms.length
+        ? lexical.all(terms.map((word) => '"' + word + '"').join(" OR ")) as unknown as Hit[]
+        : [];
       let meanings: Hit[] = [];
       if (indexed() && keys.length) {
         try {

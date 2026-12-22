@@ -1,7 +1,7 @@
 import MarkdownIt from "markdown-it";
 
 type Role = "user" | "assistant";
-type Language = "auto" | "en" | "hinglish";
+type Theme = "light" | "dark";
 type Source = { number: number; title: string; url: string; verified: string };
 type ChatMessage = { role: Role; content: string; sources?: Source[] };
 type ChatEvent =
@@ -21,14 +21,17 @@ const sendLabel = document.querySelector<HTMLElement>("#send-label")!;
 const sendIcon = document.querySelector<HTMLElement>("#send-icon")!;
 const notice = document.querySelector<HTMLElement>("#notice")!;
 const retry = document.querySelector<HTMLButtonElement>("#retry")!;
-const languageButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-language]")];
+const themeToggle = document.querySelector<HTMLButtonElement>("#theme-toggle")!;
+const themeIcon = document.querySelector<HTMLElement>("#theme-icon")!;
+const themeLabel = document.querySelector<HTMLElement>("#theme-label")!;
+const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
 const markdown = new MarkdownIt({ html: false, breaks: true });
 markdown.disable(["image", "link", "autolink"]);
 
 let messages: ChatMessage[] = [];
-let language: Language = "auto";
 let active: AbortController | undefined;
-let lastAttempt: { text: string; language: Language; row: HTMLElement } | undefined;
+let lastAttempt: { text: string; row: HTMLElement } | undefined;
+let chosenTheme: Theme | undefined;
 
 function isLink(url: unknown): url is string {
   if (typeof url !== "string") return false;
@@ -39,10 +42,6 @@ function safeSources(raw: unknown): Source[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter((item): item is Source => item && Number.isInteger(item.number) && item.number > 0 &&
     typeof item.title === "string" && isLink(item.url) && typeof item.verified === "string").slice(0, 6);
-}
-
-function isLanguage(value: unknown): value is Language {
-  return value === "auto" || value === "en" || value === "hinglish";
 }
 
 function renderSources(row: HTMLElement, sources: Source[]) {
@@ -68,6 +67,7 @@ function appendMessage(message: ChatMessage) {
   row.setAttribute("aria-label", message.role === "user" ? "You" : "E-Cell");
   const body = document.createElement("div");
   body.className = "message-body";
+  body.dir = "auto";
   if (message.role === "assistant") body.innerHTML = markdown.render(message.content);
   else body.textContent = message.content;
   row.append(body);
@@ -76,13 +76,19 @@ function appendMessage(message: ChatMessage) {
   return { row, body };
 }
 
-function updateLanguage() {
-  for (const button of languageButtons) button.setAttribute("aria-pressed", String(button.dataset.language === language));
+function applyTheme() {
+  const theme = chosenTheme ?? (systemDark.matches ? "dark" : "light");
+  const next = theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#111925" : "#f4f6f9");
+  themeLabel.textContent = next === "dark" ? "Dark" : "Light";
+  themeIcon.textContent = next === "dark" ? "☾" : "☼";
+  themeToggle.setAttribute("aria-label", "Switch to " + next + " theme");
 }
 
 function persist() {
   try {
-    sessionStorage.setItem(key, JSON.stringify({ messages: messages.slice(-40), language }));
+    sessionStorage.setItem(key, JSON.stringify({ messages: messages.slice(-40) }));
   } catch {
     // The active tab can still chat if browser storage is unavailable.
   }
@@ -91,7 +97,6 @@ function persist() {
 function restore() {
   try {
     const saved = JSON.parse(sessionStorage.getItem(key) ?? "null");
-    if (isLanguage(saved?.language)) language = saved.language;
     if (!Array.isArray(saved?.messages) || saved.messages.length % 2 !== 0) return;
     const restored: ChatMessage[] = [];
     for (const [index, turn] of saved.messages.slice(-40).entries()) {
@@ -152,10 +157,19 @@ async function reply(attempt: NonNullable<typeof lastAttempt>) {
   active = controller;
   updateComposer();
   retry.hidden = true;
-  notice.textContent = "Thinking…";
+  notice.textContent = "";
   const pending = appendMessage({ role: "assistant", content: "" });
-  pending.body.classList.add("waiting", "streaming");
-  pending.body.textContent = "Thinking…";
+  pending.body.classList.add("streaming");
+  const indicator = document.createElement("span");
+  indicator.className = "typing-dots";
+  indicator.setAttribute("role", "status");
+  indicator.setAttribute("aria-label", "Thinking");
+  for (let dot = 0; dot < 3; dot++) {
+    const span = document.createElement("span");
+    span.setAttribute("aria-hidden", "true");
+    indicator.append(span);
+  }
+  pending.body.append(indicator);
   scrollArea.scrollTop = scrollArea.scrollHeight;
   let text = "";
   let frame = 0;
@@ -166,7 +180,7 @@ async function reply(attempt: NonNullable<typeof lastAttempt>) {
     const response = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: attempt.text, history, language: attempt.language }),
+      body: JSON.stringify({ message: attempt.text, history }),
       signal: controller.signal,
     });
     if (!response.ok) {
@@ -182,13 +196,11 @@ async function reply(attempt: NonNullable<typeof lastAttempt>) {
         break;
       }
       if (event.type !== "delta") continue;
-      if (!text) notice.textContent = "Writing a reply…";
       text += event.text;
       if (!frame) frame = requestAnimationFrame(() => {
         frame = 0;
         if (active !== controller) return;
         const follow = shouldFollow();
-        pending.body.classList.remove("waiting");
         pending.body.textContent = text;
         if (follow) scrollArea.scrollTop = scrollArea.scrollHeight;
       });
@@ -197,7 +209,7 @@ async function reply(attempt: NonNullable<typeof lastAttempt>) {
     controller.signal.throwIfAborted();
     if (!finished || !text.trim()) throw new Error("The reply was interrupted. Try again.");
     const follow = shouldFollow();
-    pending.body.classList.remove("waiting", "streaming");
+    pending.body.classList.remove("streaming");
     pending.body.innerHTML = markdown.render(text);
     renderSources(pending.row, sources);
     if (follow) scrollArea.scrollTop = scrollArea.scrollHeight;
@@ -210,7 +222,7 @@ async function reply(attempt: NonNullable<typeof lastAttempt>) {
     if (active !== controller) return;
     if (!text.trim()) pending.row.remove();
     else {
-      pending.body.classList.remove("waiting", "streaming");
+      pending.body.classList.remove("streaming");
       pending.body.textContent = text;
       pending.row.dataset.incomplete = "true";
     }
@@ -244,7 +256,7 @@ composer.addEventListener("submit", (event) => {
   lastAttempt?.row.remove();
   welcome.hidden = true;
   const { row } = appendMessage({ role: "user", content: text });
-  lastAttempt = { row, text, language };
+  lastAttempt = { row, text };
   question.value = "";
   void reply(lastAttempt);
 });
@@ -276,21 +288,26 @@ document.querySelector("#new-chat")!.addEventListener("click", () => {
   question.focus();
 });
 document.addEventListener("click", (event) => {
-  const button = (event.target as Element).closest<HTMLButtonElement>("[data-question], [data-language]");
+  const button = (event.target as Element).closest<HTMLButtonElement>("[data-question]");
   if (!button) return;
   if (button.dataset.question) {
     question.value = button.dataset.question;
     resizeInput();
     question.focus();
   }
-  if (isLanguage(button.dataset.language)) {
-    language = button.dataset.language;
-    updateLanguage();
-    persist();
-  }
 });
+try {
+  const stored = localStorage.getItem("ecell-theme");
+  if (stored === "light" || stored === "dark") chosenTheme = stored;
+} catch {}
+themeToggle.addEventListener("click", () => {
+  chosenTheme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  try { localStorage.setItem("ecell-theme", chosenTheme); } catch {}
+  applyTheme();
+});
+systemDark.addEventListener("change", applyTheme);
+applyTheme();
 restore();
-updateLanguage();
 updateComposer();
 void fetch("/api/health").then((response) => response.json()).then((health) => {
   if (health.preview === true) document.querySelector<HTMLElement>("#preview-label")!.hidden = false;

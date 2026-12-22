@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#131916">
+  <meta name="theme-color" content="#f4f6f9">
   <meta name="page-type" content="software">
   <meta name="site-kind" content="software">
   <meta name="description" content="Ask about starting up in India, finding funding, or getting involved with E-Cell NIT Silchar.">
@@ -35,11 +35,9 @@
     <main class="chat">
       <header class="topbar">
         <span class="topbar-title"><span class="topbar-dot" aria-hidden="true"></span> Startup chat <span id="preview-label" class="preview-label" hidden>Preview</span></span>
-        <div class="language" role="group" aria-label="Answer language">
-          <button type="button" data-language="auto" aria-pressed="true">Auto</button>
-          <button type="button" data-language="en" aria-pressed="false">English</button>
-          <button type="button" data-language="hinglish" aria-pressed="false">Hinglish</button>
-        </div>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to dark theme">
+          <span id="theme-icon" aria-hidden="true">☾</span><span id="theme-label">Dark</span>
+        </button>
       </header>
 
       <div id="chat-scroll" class="chat-scroll">
@@ -48,8 +46,8 @@
             <div class="hero" data-visual>
               <div class="hero-copy">
                 <p class="eyebrow"><span></span> E-Cell NIT Silchar</p>
-                <h1>Startup<br>chat</h1>
-                <p class="lead">Thinking about starting up? Ask about registration, funding or getting involved with E-Cell.</p>
+                <h1>Startup chat</h1>
+                <p class="lead">Got an idea? Ask about starting up, finding funding, or getting involved with E-Cell.</p>
               </div>
               <div class="hero-art" aria-hidden="true">
                 <div class="orbit orbit-outer"></div>
@@ -71,7 +69,7 @@
               </button>
               <button type="button" data-question="Assam mein student startup ke liye funding options kya hain?">
                 <span class="suggestion-icon" aria-hidden="true">↗</span>
-                <span>Funding in Assam<small>Ask in Hinglish</small></span><span class="suggestion-arrow" aria-hidden="true">↗</span>
+                <span>Funding in Assam<small>See what could fit your stage</small></span><span class="suggestion-arrow" aria-hidden="true">↗</span>
               </button>
               <button type="button" data-question="Who are the current E-Cell heads, and how do I contact the team?">
                 <span class="suggestion-icon" aria-hidden="true">◎</span>
@@ -88,10 +86,10 @@
           <div class="notice-row"><span id="notice" role="status"></span><button type="button" id="retry" hidden>Try again ↻</button></div>
           <form id="composer">
             <label for="question" class="visually-hidden">Your question</label>
-            <textarea id="question" rows="1" maxlength="2000" placeholder="Ask a question…"></textarea>
+            <textarea id="question" dir="auto" rows="1" maxlength="2000" placeholder="Ask me anything…"></textarea>
             <button id="send" type="submit"><span id="send-label">Send</span><span id="send-icon" aria-hidden="true">↑</span></button>
           </form>
-          <p class="composer-note">English or Hinglish · Check official sources before filing or applying.</p>
+          <p class="composer-note">Ask in any language. Check official sources before filing or applying.</p>
         </div>
       </div>
     </main>

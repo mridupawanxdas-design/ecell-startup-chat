@@ -54,9 +54,7 @@ function parseChat(body: unknown) {
         typeof turn.content !== "string" || !turn.content.trim() || turn.content.length > (userTurn ? 2000 : 9000)) return null;
     history.push({ role: userTurn ? "user" : "model", parts: [{ text: turn.content }] });
   }
-  const language = "language" in body ? body.language : "auto";
-  if (language !== "auto" && language !== "en" && language !== "hinglish") return null;
-  return { message: body.message.trim(), history, language };
+  return { message: body.message.trim(), history };
 }
 
 let active = 0;
@@ -98,9 +96,7 @@ app.post("/api/chat", async (req, res) => {
     if (preview) {
       startStream();
       const matches = sources.slice(0, 2);
-      const introduction = chat.language === "hinglish"
-        ? "**Preview mode** · Research notes mein yeh mila.\n\n"
-        : "**Preview mode** · Here’s what the research notes say.\n\n";
+      const introduction = "**Preview mode** · Here’s what the research notes say.\n\n";
       const answer = matches.length
         ? introduction + matches.map(({ title, text }, index) => "### " + title + " [" + (index + 1) + "]\n\n" + text).join("\n\n")
         : "**Preview mode** · I couldn’t find a match in the notes. Try asking about DPIIT, funding in Assam, or the E-Cell team.";
@@ -115,7 +111,6 @@ app.post("/api/chat", async (req, res) => {
       role: "user" as const,
       parts: [{ text: JSON.stringify({
         today,
-        responseLanguage: { auto: "Match the question", en: "English", hinglish: "Roman-script Hinglish" }[chat.language],
         question: chat.message,
         references: sources.map(({ title, verified, text }, index) => ({ number: index + 1, title, verified, text })),
       }) }],

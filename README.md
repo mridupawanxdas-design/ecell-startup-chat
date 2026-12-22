@@ -1,6 +1,6 @@
 # E-Cell Startup Chat
 
-A chat app for founders and students at NIT Silchar. It replies in English or Roman-script Hinglish, handles follow-up questions, and cites dated primary sources for Indian registration, funding, and E-Cell facts. General questions can use Gemini without citations. The app is an independent project.
+A multilingual chat app for founders and students at NIT Silchar. It follows the language and script of each question, handles follow-ups, and cites dated primary sources for Indian registration, funding, and E-Cell facts. General questions can use the model without citations. The app is an independent project.
 
 ## Run locally
 
