@@ -4,12 +4,12 @@ import { resolve } from "node:path";
 import express, { type Response } from "express";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
-import { DEFAULT_MODEL, GeminiError, generate, geminiKeys, type GContent } from "./gemini.js";
+import { ProviderError, generate, geminiKeys, generationRoutes, type GContent } from "./llm.js";
 import { buildIndex, createRetriever } from "./retrieval.js";
 
 const keys = geminiKeys();
-const preview = !keys.length && process.env.ECELL_PREVIEW === "1";
-const model = process.env.GEMINI_MODEL || DEFAULT_MODEL;
+const routes = generationRoutes();
+const preview = !routes.length && process.env.ECELL_PREVIEW === "1";
 const system = readFileSync("src/system-prompt.md", "utf8").trim();
 if (!system || Buffer.byteLength(system, "utf8") > 7000) throw new Error("The system prompt must be 1–7000 UTF-8 bytes.");
 const retrieval = createRetriever(keys);
@@ -30,7 +30,8 @@ app.use(helmet({
 app.use(express.static(resolve("dist/public"), { maxAge: 0 }));
 app.get("/api/health", (_req, res) => {
   res.set("Cache-Control", "no-store").json({
-    ready: keys.length > 0, preview, vectorIndex: retrieval.indexed(), sections: retrieval.count,
+    ready: routes.length > 0, generationRoutes: routes.length, preview,
+    vectorIndex: retrieval.indexed(), sections: retrieval.count,
   });
 });
 app.use("/api/chat", rateLimit({
@@ -65,8 +66,8 @@ app.post("/api/chat", async (req, res) => {
     res.status(400).json({ message: "Send a question of up to 2,000 characters." });
     return;
   }
-  if (!keys.length && !preview) {
-    res.status(503).json({ message: "The chat needs a Gemini API key before it can reply." });
+  if (!routes.length && !preview) {
+    res.status(503).json({ message: "The chat needs a model API key before it can reply." });
     return;
   }
   if (active >= 16) {
@@ -119,7 +120,7 @@ app.post("/api/chat", async (req, res) => {
         references: sources.map(({ title, verified, text }, index) => ({ number: index + 1, title, verified, text })),
       }) }],
     }];
-    const answer = await generate(keys, model, system, contents, signal);
+    const answer = await generate(routes, system, contents, signal);
     closeUpstream = answer.close;
     startStream();
     let fullText = answer.first;
@@ -142,8 +143,8 @@ app.post("/api/chat", async (req, res) => {
     await send({ type: "done" });
   } catch (error) {
     if (!disconnected.signal.aborted) {
-      const blocked = error instanceof GeminiError && error.status === 422;
-      const status = error instanceof GeminiError ? error.status : undefined;
+      const blocked = error instanceof ProviderError && error.blocked;
+      const status = error instanceof ProviderError ? error.status : undefined;
       const message = blocked ? error.message : signal.aborted
         ? "That took too long. Give it another try."
         : "I couldn’t finish that reply. Give it another try in a moment.";

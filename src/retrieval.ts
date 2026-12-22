@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import * as sqliteVec from "sqlite-vec";
-import { DEFAULT_EMBEDDING, DIMENSIONS, embed, geminiKeys } from "./gemini.js";
+import { DEFAULT_EMBEDDING, DIMENSIONS, embed, geminiKeys } from "./llm.js";
 
 type Chunk = { id: number; title: string; source: string; verified: string; text: string };
 type Hit = { id: number; distance?: number };

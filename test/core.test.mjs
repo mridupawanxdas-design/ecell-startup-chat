@@ -3,14 +3,14 @@ import { mkdtempSync, unlinkSync, rmdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { DIMENSIONS, GeminiError, generate, geminiKeys, withGeminiKeys } from "../dist/gemini.js";
+import { DIMENSIONS, ProviderError, generate, geminiKeys, generationRoutes, withFailover } from "../dist/llm.js";
 
 test("tries three credentials in order then waits 2.5 seconds for the next round", async () => {
   const calls = [];
   const keys = geminiKeys({ GEMINI_API_KEY_1: " k1 ", GEMINI_API_KEY_2: "k2", GEMINI_API_KEY_3: "k3" });
-  const response = await withGeminiKeys(keys, async (key) => {
+  const response = await withFailover(keys, async (key) => {
     calls.push(key);
-    if (calls.length < 5) throw new GeminiError(429, "rate limit");
+    if (calls.length < 5) throw new ProviderError(429, "rate limit");
     return "ok";
   }, undefined, async (ms) => { calls.push(ms); });
   assert.deepEqual(calls, ["k1", "k2", "k3", 2500, "k1"]);
@@ -21,16 +21,16 @@ test("a client abort and permanent failures avoid a second retry round", async (
   const controller = new AbortController();
   let attempts = 0;
   const pause = async () => assert.fail("unexpected wait");
-  await assert.rejects(withGeminiKeys(["k1", "k2"], async () => {
+  await assert.rejects(withFailover(["k1", "k2"], async () => {
     attempts++;
     controller.abort();
-    throw new GeminiError(503, "unavailable");
+    throw new ProviderError(503, "unavailable");
   }, controller.signal, pause), { name: "AbortError" });
   assert.equal(attempts, 1);
   attempts = 0;
-  await assert.rejects(withGeminiKeys(["k1", "k2"], async () => {
+  await assert.rejects(withFailover(["k1", "k2"], async () => {
     attempts++;
-    throw new GeminiError(401, "invalid");
+    throw new ProviderError(401, "invalid");
   }, undefined, pause), { status: 401 });
   assert.equal(attempts, 2);
 });
@@ -51,13 +51,53 @@ test("stream switches keys before first text and decodes split UTF-8", async (t)
       stream.close();
     } }));
   });
-  const answer = await generate(["k1", "k2"], "gemini-3.5-flash-lite", "system",
+  const answer = await generate(generationRoutes({ GEMINI_API_KEY_1: "k1", GEMINI_API_KEY_2: "k2" }), "system",
     [{ role: "user", parts: [{ text: "Question" }] }], new AbortController().signal);
   try {
     let text = answer.first;
     for await (const part of answer.stream) text += part;
     assert.equal(text, "Haan, ₹20 lakh.");
     assert.deepEqual(calls, ["k1", "k2"]);
+  } finally {
+    answer.close();
+  }
+});
+
+test("falls through both Gemini keys to Nemotron with the same RAG prompt", async (t) => {
+  const calls = [];
+  const routes = generationRoutes({ GEMINI_API_KEY_1: "g1", GEMINI_API_KEY_2: "g2", OPENROUTER_API_KEY: "or" });
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (url.includes("googleapis")) {
+      calls.push(options.headers["x-goog-api-key"]);
+      return new Response(null, { status: 429 });
+    }
+    assert.equal(url, "https://openrouter.ai/api/v1/chat/completions");
+    assert.equal(options.headers.Authorization, "Bearer or");
+    calls.push("nemotron");
+    const request = JSON.parse(options.body);
+    assert.match(request.model, /^nvidia\/nemotron-3\.5-lightning/);
+    assert.deepEqual(request.messages, [
+      { role: "system", content: "system" },
+      { role: "assistant", content: "Past answer" },
+      { role: "user", content: '{"references":[{"number":1}],"question":"Hi"}' },
+    ]);
+    return new Response(
+      ': OPENROUTER PROCESSING\r\n\r\n' +
+      'data: {"choices":[{"delta":{"reasoning":"Private thoughts"}}]}\r\n\r\n' +
+      'data: {"choices":[{"delta":{"content":"Haan"}}]}\n\n' +
+      'data: {"choices":[{"delta":{"content":", bilkul. [1]"},"finish_reason":"stop"}]}\n\n' +
+      'data: [DONE]\n\n',
+    );
+  });
+  const answer = await generate(routes, "system", [
+    { role: "model", parts: [{ text: "Past answer" }] },
+    { role: "user", parts: [{ text: '{"references":[{"number":1}],"question":"Hi"}' }] },
+  ], new AbortController().signal);
+  try {
+    let text = answer.first;
+    for await (const part of answer.stream) text += part;
+    assert.equal(text, "Haan, bilkul. [1]");
+    assert.deepEqual(calls, ["g1", "g2", "nemotron"]);
   } finally {
     answer.close();
   }
