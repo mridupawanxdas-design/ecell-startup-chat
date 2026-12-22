@@ -6,7 +6,7 @@ import express, { type Response } from "express";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import { ProviderError, complete, geminiKeys, generationRoutes, type GContent } from "./llm.js";
-import { parseGroundedDraft, unconfirmedReply, verifiedReply, VERIFY_SYSTEM, withoutCitationMarkers } from "./grounding.js";
+import { parseGroundedDraft, quickGreeting, unconfirmedReply, verifiedReply, VERIFY_SYSTEM, withoutCitationMarkers } from "./grounding.js";
 import { buildIndex, createRetriever, publishedRosterAnswer } from "./retrieval.js";
 
 const keys = geminiKeys();
@@ -96,10 +96,10 @@ app.post("/api/chat", async (req, res) => {
 
   try {
     const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(new Date());
-    const rosterAnswer = publishedRosterAnswer(chat.message, today);
-    if (rosterAnswer) {
+    const directAnswer = quickGreeting(chat.message) ?? publishedRosterAnswer(chat.message, today);
+    if (directAnswer) {
       startStream();
-      await send({ type: "delta", text: rosterAnswer });
+      await send({ type: "delta", text: directAnswer });
       await send({ type: "done" });
       return;
     }
@@ -107,7 +107,7 @@ app.post("/api/chat", async (req, res) => {
     const priorAnswer = chat.history.at(-1)?.parts[0]?.text;
     const previous = priorQuestion && priorAnswer ? { question: priorQuestion, answer: priorAnswer } : undefined;
     const sources = await retrieval.search(chat.message, previous, signal);
-    if (preview || sources.length === 0) {
+    if (preview) {
       startStream();
       await send({ type: "delta", text: unconfirmedReply(chat.message, "") });
       await send({ type: "done" });
@@ -143,7 +143,9 @@ app.post("/api/chat", async (req, res) => {
           role: "user",
           parts: [{ text: JSON.stringify({
             today, question: chat.message, previous,
-            answer: draft.answer, evidence: draft.evidence,
+            answer: draft.answer,
+            mode: "casual" in draft ? "casual" : "factual",
+            evidence: "evidence" in draft ? draft.evidence : [],
           }) }],
         }], AbortSignal.any([signal, AbortSignal.timeout(retry ? 9_000 : 13_000)]),
         { maxTokens: 40, temperature: 0 });
@@ -157,7 +159,7 @@ app.post("/api/chat", async (req, res) => {
     }
 
     const first = await groundedAttempt(sources, false);
-    const answer = first.accepted ? first.answer :
+    const answer = first.accepted || sources.length === 0 ? first.answer :
       (await groundedAttempt(await retrieval.search(chat.message, previous, signal, true), true)).answer;
     startStream();
     await send({ type: "delta", text: answer });

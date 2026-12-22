@@ -4,7 +4,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { DIMENSIONS, ProviderError, generate, geminiKeys, generationRoutes, withFailover } from "../dist/llm.js";
-import { parseGroundedDraft, unconfirmedReply, verifiedReply } from "../dist/grounding.js";
+import { parseGroundedDraft, quickGreeting, unconfirmedReply, verifiedReply } from "../dist/grounding.js";
+
+test("handles casual replies with no references while factual questions still require evidence", () => {
+  assert.equal(quickGreeting(" hlo!! "), "Hey! What’s on your mind?");
+  assert.equal(quickGreeting("Hi, who is the president?"), undefined);
+  const casual = parseGroundedDraft(JSON.stringify({
+    status: "casual", language: "hinglish", answer: "Bilkul, main yahin hoon. Bolo!",
+  }), []);
+  assert.equal(verifiedReply(casual, "CASUAL", "sun rahe ho?"), "Bilkul, main yahin hoon. Bolo!");
+  assert.match(verifiedReply(casual, "NO", "Hi, who is the president?"), /ecell@nits\.ac\.in/);
+  assert.match(verifiedReply(casual, "YES", "Hi, who is the president?"), /ecell@nits\.ac\.in/);
+  assert.deepEqual(parseGroundedDraft(JSON.stringify({
+    status: "answer", language: "en", answer: "Registration is open.", evidence: [],
+  }), []), { language: "en" });
+});
 
 test("accepts a verbatim evidence quote and keeps numbered citations out of the reply", () => {
   const notes = [{
