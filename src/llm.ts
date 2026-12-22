@@ -185,43 +185,61 @@ async function* readStream(body: ReadableStream<Uint8Array>, provider: Route["pr
 export async function generate(
   routes: Route[], system: string, contents: GContent[], signal: AbortSignal,
 ) {
-  return withFailover(routes, async ({ provider, key, model }) => {
-    const controller = new AbortController();
-    const attempt = AbortSignal.any([signal, controller.signal]);
-    const deadline = setTimeout(() => controller.abort(), provider === "gemini" ? 9000 : 11000);
-    let stream: AsyncGenerator<string> | undefined;
+  return withFailover(routes, (route) => openGeneration(route, system, contents, signal), signal);
+}
+
+async function openGeneration(
+  { provider, key, model }: Route, system: string, contents: GContent[], signal: AbortSignal,
+) {
+  const controller = new AbortController();
+  const attempt = AbortSignal.any([signal, controller.signal]);
+  const deadline = setTimeout(() => controller.abort(), provider === "gemini" ? 9000 : 11000);
+  let stream: AsyncGenerator<string> | undefined;
+  try {
+    const response = provider === "gemini" ? await post(
+      api + encodeURIComponent(model) + ":streamGenerateContent?alt=sse", { "x-goog-api-key": key }, {
+      contents,
+      systemInstruction: { parts: [{ text: system }] },
+      generationConfig: { maxOutputTokens: 1800, temperature: 0.45,
+        ...(model.startsWith("gemini-3") ? { thinkingConfig: { thinkingLevel: "minimal" } } : {}) },
+    }, attempt) : await post("https://openrouter.ai/api/v1/chat/completions", { Authorization: "Bearer " + key }, {
+      model,
+      stream: true,
+      max_tokens: 1800,
+      temperature: 0.45,
+      reasoning: { enabled: false, exclude: true },
+      messages: [
+        { role: "system", content: system },
+        ...contents.map(({ role, parts }) => ({
+          role: role === "model" ? "assistant" : "user",
+          content: parts.map(({ text }) => text).join("\n"),
+        })),
+      ],
+    }, attempt);
+    if (!response.body) throw new ProviderError(502, "The provider returned no response.");
+    stream = readStream(response.body, provider);
+    const first = await stream.next();
+    if (first.done) throw new ProviderError(502, "The provider returned an empty response.");
+    clearTimeout(deadline);
+    return { first: first.value, stream, close: () => controller.abort() };
+  } catch (error) {
+    clearTimeout(deadline);
+    controller.abort();
+    await stream?.return(undefined).catch(() => {});
+    throw error;
+  }
+}
+
+export async function complete(routes: Route[], system: string, contents: GContent[], signal: AbortSignal) {
+  return withFailover(routes, async (route) => {
+    const response = await openGeneration(route, system, contents, signal);
     try {
-      const response = provider === "gemini" ? await post(
-        api + encodeURIComponent(model) + ":streamGenerateContent?alt=sse", { "x-goog-api-key": key }, {
-        contents,
-        systemInstruction: { parts: [{ text: system }] },
-        generationConfig: { maxOutputTokens: 1800, temperature: 0.45,
-          ...(model.startsWith("gemini-3") ? { thinkingConfig: { thinkingLevel: "minimal" } } : {}) },
-      }, attempt) : await post("https://openrouter.ai/api/v1/chat/completions", { Authorization: "Bearer " + key }, {
-        model,
-        stream: true,
-        max_tokens: 1800,
-        temperature: 0.45,
-        reasoning: { enabled: false, exclude: true },
-        messages: [
-          { role: "system", content: system },
-          ...contents.map(({ role, parts }) => ({
-            role: role === "model" ? "assistant" : "user",
-            content: parts.map(({ text }) => text).join("\n"),
-          })),
-        ],
-      }, attempt);
-      if (!response.body) throw new ProviderError(502, "The provider returned no response.");
-      stream = readStream(response.body, provider);
-      const first = await stream.next();
-      if (first.done) throw new ProviderError(502, "The provider returned an empty response.");
-      clearTimeout(deadline);
-      return { first: first.value, stream, close: () => controller.abort() };
-    } catch (error) {
-      clearTimeout(deadline);
-      controller.abort();
-      await stream?.return(undefined).catch(() => {});
-      throw error;
+      let text = response.first;
+      for await (const part of response.stream) text += part;
+      return text;
+    } finally {
+      response.close();
+      await response.stream.return(undefined).catch(() => {});
     }
   }, signal);
 }

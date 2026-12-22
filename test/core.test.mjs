@@ -4,6 +4,23 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { DIMENSIONS, ProviderError, generate, geminiKeys, generationRoutes, withFailover } from "../dist/llm.js";
+import { parseGroundedDraft, unconfirmedReply } from "../dist/grounding.js";
+
+test("accepts a verbatim evidence quote and keeps numbered citations out of the reply", () => {
+  const notes = [{
+    title: "Bid-Wise 2026", verified: "2026-12-22",
+    text: "Bid-Wise was listed for 17 January 2026 at New Gallery.",
+  }];
+  const draft = {
+    status: "answer", language: "hinglish",
+    answer: "Bid-Wise New Gallery mein listed tha [ 1 ].",
+    evidence: [{ note: 1, quote: "17 January 2026 at New Gallery" }],
+  };
+  assert.equal(parseGroundedDraft(JSON.stringify(draft), notes).answer, "Bid-Wise New Gallery mein listed tha.");
+  draft.evidence[0].quote = "18 January 2026 at New Gallery";
+  assert.deepEqual(parseGroundedDraft(JSON.stringify(draft), notes), { language: "hinglish" });
+  assert.match(unconfirmedReply("Next Bid-Wise kab hai?", ""), /ecell@nits\.ac\.in par pooch sakte ho/);
+});
 
 test("tries three credentials in order then waits 2.5 seconds for the next round", async () => {
   const calls = [];
@@ -141,6 +158,7 @@ test("stores vectors in SQLite and retrieves both Hinglish and named campus topi
   const retriever = createRetriever(["test-key"]);
   try {
     assert.equal(retriever.indexed(), true);
+    assert.equal(retriever.vectorCount(), retriever.count);
     const signal = new AbortController().signal;
     const funding = await retriever.search("Assam startup MASI funding kaise milegi?", undefined, signal);
     assert.ok(funding.some(({ title }) => title.includes("MASI")));
@@ -153,6 +171,10 @@ test("stores vectors in SQLite and retrieves both Hinglish and named campus topi
     assert.ok(followUp.slice(0, 3).some(({ title }) => title.includes("PRAYAS")));
     await retriever.search("谁", undefined, signal);
     assert.ok(calls.includes("task: search result | query: 谁"));
+    const event = await retriever.search("Bid-Wise ka registration deadline kya tha aur team mein kitne log?", undefined, signal);
+    assert.ok(event.length <= 10);
+    assert.match(event[0].title, /Bid-Wise/);
+    assert.match(event[0].text, /12 January 2026/);
   } finally {
     retriever.close();
   }

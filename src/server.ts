@@ -4,7 +4,8 @@ import { resolve } from "node:path";
 import express, { type Response } from "express";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
-import { ProviderError, generate, geminiKeys, generationRoutes, type GContent } from "./llm.js";
+import { ProviderError, complete, geminiKeys, generationRoutes, type GContent } from "./llm.js";
+import { parseGroundedDraft, unconfirmedReply, VERIFY_SYSTEM, withoutCitationMarkers } from "./grounding.js";
 import { buildIndex, createRetriever } from "./retrieval.js";
 
 const keys = geminiKeys();
@@ -13,7 +14,6 @@ const preview = !routes.length && process.env.ECELL_PREVIEW === "1";
 const system = readFileSync("src/system-prompt.md", "utf8").trim();
 if (!system || Buffer.byteLength(system, "utf8") > 7000) throw new Error("The system prompt must be 1–7000 UTF-8 bytes.");
 const retrieval = createRetriever(keys);
-const numericCitation = /\[\s*(\d{1,2}(?:\s*,\s*\d{1,2})*)\s*\]/g;
 const app = express();
 app.disable("x-powered-by");
 const proxyHops = Number(process.env.TRUST_PROXY_HOPS || 0);
@@ -32,7 +32,7 @@ app.use(express.static(resolve("dist/public"), { maxAge: 0 }));
 app.get("/api/health", (_req, res) => {
   res.set("Cache-Control", "no-store").json({
     ready: routes.length > 0, generationRoutes: routes.length, preview,
-    vectorIndex: retrieval.indexed(), sections: retrieval.count,
+    vectorIndex: retrieval.indexed(), sections: retrieval.count, vectors: retrieval.vectorCount(),
   });
 });
 app.use("/api/chat", rateLimit({
@@ -53,7 +53,7 @@ function parseChat(body: unknown) {
     const userTurn = index % 2 === 0;
     if (!turn || turn.role !== (userTurn ? "user" : "assistant") ||
         typeof turn.content !== "string" || !turn.content.trim() || turn.content.length > (userTurn ? 2000 : 9000)) return null;
-    const content = userTurn ? turn.content : turn.content.replace(numericCitation, "").trim();
+    const content = userTurn ? turn.content : withoutCitationMarkers(turn.content);
     if (!content.trim()) return null;
     history.push({ role: userTurn ? "user" : "model", parts: [{ text: content }] });
   }
@@ -79,7 +79,6 @@ app.post("/api/chat", async (req, res) => {
   const disconnected = new AbortController();
   res.once("close", () => disconnected.abort());
   const signal = AbortSignal.any([disconnected.signal, AbortSignal.timeout(70_000)]);
-  let closeUpstream: (() => void) | undefined;
   async function send(event: object) {
     signal.throwIfAborted();
     if (!res.write(JSON.stringify(event) + "\n")) await once(res, "drain", { signal });
@@ -98,16 +97,9 @@ app.post("/api/chat", async (req, res) => {
     const priorAnswer = chat.history.at(-1)?.parts[0]?.text;
     const previous = priorQuestion && priorAnswer ? { question: priorQuestion, answer: priorAnswer } : undefined;
     const sources = await retrieval.search(chat.message, previous, signal);
-    if (preview) {
+    if (preview || sources.length === 0) {
       startStream();
-      const matches = sources.slice(0, 2);
-      const introduction = "**Preview mode** · Here’s what the research notes say.\n\n";
-      const answer = matches.length
-        ? introduction + matches.map(({ title, text }, index) => "### " + title + " [" + (index + 1) + "]\n\n" + text).join("\n\n")
-        : "**Preview mode** · I couldn’t find a match in the notes. Try asking about DPIIT, funding in Assam, or the E-Cell team.";
-      await send({ type: "delta", text: answer });
-      await send({ type: "sources", sources: matches.map(({ title, source, verified }, index) =>
-        ({ number: index + 1, title, url: source, verified })) });
+      await send({ type: "delta", text: unconfirmedReply(chat.message, "") });
       await send({ type: "done" });
       return;
     }
@@ -120,27 +112,25 @@ app.post("/api/chat", async (req, res) => {
         references: sources.map(({ title, verified, text }, index) => ({ number: index + 1, title, verified, text })),
       }) }],
     }];
-    const answer = await generate(routes, system, contents, signal);
-    closeUpstream = answer.close;
-    startStream();
-    let fullText = answer.first;
-    try {
-      await send({ type: "delta", text: answer.first });
-      for await (const text of answer.stream) {
-        fullText += text;
-        await send({ type: "delta", text });
+    const draft = parseGroundedDraft(await complete(routes, system, contents, signal), sources);
+    let answer = unconfirmedReply(chat.message, draft.language);
+    if ("answer" in draft) {
+      try {
+        const verdict = await complete(routes, VERIFY_SYSTEM, [{
+          role: "user",
+          parts: [{ text: JSON.stringify({
+            today, question: chat.message, previous,
+            answer: draft.answer, evidence: draft.evidence,
+          }) }],
+        }], AbortSignal.any([signal, AbortSignal.timeout(19_000)]));
+        if (/^yes[.!]?$/i.test(verdict.trim())) answer = draft.answer;
+      } catch {
+        // Treat an unavailable verification pass as unconfirmed.
+        signal.throwIfAborted();
       }
-    } finally {
-      closeUpstream();
-      await answer.stream.return(undefined).catch(() => {});
     }
-    const citations = [...new Set([...fullText.matchAll(numericCitation)]
-      .flatMap((match) => match[1].split(",").map(Number)))];
-    const links = citations.flatMap((number) => {
-      const source = sources[number - 1];
-      return source ? [{ number, title: source.title, url: source.source, verified: source.verified }] : [];
-    });
-    if (links.length) await send({ type: "sources", sources: links });
+    startStream();
+    await send({ type: "delta", text: answer });
     await send({ type: "done" });
   } catch (error) {
     if (!disconnected.signal.aborted) {
@@ -154,7 +144,6 @@ app.post("/api/chat", async (req, res) => {
       else res.status(blocked ? 422 : 503).json({ message });
     }
   } finally {
-    closeUpstream?.();
     if (!res.destroyed) res.end();
     active--;
   }

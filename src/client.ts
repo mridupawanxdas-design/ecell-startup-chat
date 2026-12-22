@@ -2,11 +2,9 @@ import MarkdownIt from "markdown-it";
 
 type Role = "user" | "assistant";
 type Theme = "light" | "dark";
-type Source = { number: number; title: string; url: string; verified: string };
-type ChatMessage = { role: Role; content: string; sources?: Source[] };
+type ChatMessage = { role: Role; content: string };
 type ChatEvent =
   | { type: "delta"; text: string }
-  | { type: "sources"; sources: unknown }
   | { type: "done" }
   | { type: "error"; message: string };
 
@@ -34,39 +32,6 @@ let active: AbortController | undefined;
 let lastAttempt: { text: string; row: HTMLElement } | undefined;
 let chosenTheme: Theme | undefined;
 
-function isLink(url: unknown): url is string {
-  if (typeof url !== "string") return false;
-  try { return ["http:", "https:"].includes(new URL(url).protocol); } catch { return false; }
-}
-
-function safeSources(raw: unknown): Source[] {
-  if (!Array.isArray(raw)) return [];
-  return raw.filter((item): item is Source => item && Number.isInteger(item.number) && item.number > 0 &&
-    typeof item.title === "string" && isLink(item.url) && typeof item.verified === "string").slice(0, 6);
-}
-
-function renderSources(row: HTMLElement, sources: Source[]) {
-  if (!sources.length) return;
-  const disclosure = document.createElement("details");
-  disclosure.className = "source-disclosure";
-  const label = document.createElement("summary");
-  label.textContent = sources.length === 1 ? "Source" : "Sources";
-  disclosure.append(label);
-  const group = document.createElement("div");
-  group.className = "message-sources";
-  group.setAttribute("aria-label", "Sources");
-  for (const { number, title, url, verified } of sources) {
-    const link = document.createElement("a");
-    link.href = url;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.title = "Source checked " + verified;
-    link.textContent = "[" + number + "] " + title;
-    group.append(link);
-  }
-  disclosure.append(group);
-  row.append(disclosure);
-}
 
 function appendMessage(message: ChatMessage) {
   const row = document.createElement("article");
@@ -89,7 +54,6 @@ function appendMessage(message: ChatMessage) {
     body.textContent = message.content;
   }
   row.append(body);
-  renderSources(row, message.sources ?? []);
   messagesEl.append(row);
   return { row, body };
 }
@@ -120,7 +84,11 @@ function restore() {
     for (const [index, turn] of saved.messages.slice(-40).entries()) {
       const role = index % 2 === 0 ? "user" : "assistant";
       if (turn?.role !== role || typeof turn.content !== "string" || !turn.content.trim()) return;
-      restored.push({ role, content: turn.content, sources: safeSources(turn.sources) });
+      const content = role === "assistant"
+        ? turn.content.replace(/\s*\[\s*\d{1,2}(?:\s*,\s*\d{1,2})*\s*\]/g, "")
+        : turn.content;
+      if (!content.trim()) return;
+      restored.push({ role, content });
     }
     messages = restored;
     for (const message of messages) appendMessage(message);
@@ -194,7 +162,6 @@ async function reply(attempt: NonNullable<typeof lastAttempt>) {
   scrollArea.scrollTop = scrollArea.scrollHeight;
   let text = "";
   let paintTimer: ReturnType<typeof setTimeout> | undefined;
-  let sources: Source[] = [];
   let finished = false;
   function paint() {
     paintTimer = undefined;
@@ -218,7 +185,6 @@ async function reply(attempt: NonNullable<typeof lastAttempt>) {
     for await (const event of readEvents(response)) {
       if (active !== controller) return;
       if (event.type === "error") throw new Error(event.message);
-      if (event.type === "sources") sources = safeSources(event.sources);
       if (event.type === "done") {
         finished = true;
         break;
@@ -234,10 +200,9 @@ async function reply(attempt: NonNullable<typeof lastAttempt>) {
     if (!finished || !text.trim()) throw new Error("The reply was interrupted. Try again.");
     const follow = shouldFollow();
     pending.body.innerHTML = markdown.render(text);
-    renderSources(pending.row, sources);
     topics.hidden = false;
     if (follow) scrollArea.scrollTop = scrollArea.scrollHeight;
-    messages.push({ role: "user", content: attempt.text }, { role: "assistant", content: text, sources });
+    messages.push({ role: "user", content: attempt.text }, { role: "assistant", content: text });
     if (messages.length > 40) messages = messages.slice(-40);
     lastAttempt = undefined;
     notice.classList.add("visually-hidden");

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import * as sqliteVec from "sqlite-vec";
@@ -11,9 +11,10 @@ type PreviousTurn = { question: string; answer: string };
 
 const directory = resolve(process.env.DATA_DIR || "data");
 const model = process.env.GEMINI_EMBEDDING_MODEL || DEFAULT_EMBEDDING;
-const memory = readFileSync("knowledge/ecell-memory.md", "utf8").replace(/\r\n/g, "\n");
-const revision = createHash("sha256").update(memory).update(model).update("schema-1").digest("hex");
-const chunks: Chunk[] = memory.split(/^## /m).slice(1).flatMap((section, index) => {
+const memory = readdirSync("knowledge").filter((file) => file.endsWith(".md")).sort()
+  .map((file) => readFileSync(resolve("knowledge", file), "utf8").replace(/\r\n/g, "\n"));
+const revision = createHash("sha256").update(JSON.stringify(memory)).update(model).update("schema-2").digest("hex");
+const chunks: Chunk[] = memory.flatMap((file) => file.split(/^## /m).slice(1)).map((section, index) => {
   const [title, sourceLine, dateLine, ...paragraphs] = section.trim().split("\n");
   const source = sourceLine?.match(/^Source: (https:\/\/\S+)$/)?.[1];
   const verified = dateLine?.match(/^Verified: (\d{4}-\d{2}-\d{2})$/)?.[1];
@@ -21,7 +22,7 @@ const chunks: Chunk[] = memory.split(/^## /m).slice(1).flatMap((section, index) 
   if (!source || !verified || !text || text.length > 2200) {
     throw new Error("Invalid memory section: " + title);
   }
-  return [{ id: index + 1, title, source, verified, text }];
+  return { id: index + 1, title, source, verified, text };
 });
 if (!chunks.length) throw new Error("No source sections were found.");
 
@@ -33,6 +34,7 @@ function openIndex() {
   db.exec(`
     PRAGMA busy_timeout = 3000;
     CREATE TABLE IF NOT EXISTS metadata (name TEXT PRIMARY KEY, revision TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS source_notes (id INTEGER PRIMARY KEY, title TEXT, url TEXT, verified TEXT);
     CREATE VIRTUAL TABLE IF NOT EXISTS lexical USING fts5(title, body, tokenize='unicode61 remove_diacritics 2');
     CREATE VIRTUAL TABLE IF NOT EXISTS vectors USING vec0(embedding float[${DIMENSIONS}] distance_metric=cosine);
   `);
@@ -80,13 +82,19 @@ const stop = new Set(("a an the who how is are was to can do am i me my in on fo
   "does have has should could which this that they them he she please tell get india startup now current " +
   "ka ki ke ko se me mein pe aur kya kaise kaun kitna hai hain karna karu chahiye mujhe mera meri batao").split(" "));
 const aliases: [RegExp, string][] = [
-  [/\b(ecell|e[ -]cell|nits|nit silchar)\b/i, "leadership silchar ecell"],
+  [/\b(ecell|e[ -]cell|nits|nit silchar)\b/i, "silchar ecell"],
   [/\b(ai|artificial intelligence|web|technical)\s+heads?\b/i, "technical leadership"],
   [/\b(heads?|president|team|adhyaksh|pramukh|secretary|roster)\b/i, "leadership department heads associates"],
   [/\b(regist\w*|incorporat\w*|company|shuru|banau|banaun)\b/i, "registration incorporation spice"],
   [/\b(paisa|paise|fund\w*|yojana|schemes?|grants?|sarkari)\b/i, "schemes funding grant"],
   [/\b(manayata|maanayata|recogn\w*|certificate)\b/i, "recognition dpiit eligibility"],
   [/\b(band|khatam|open|deadline)\b/i, "deadline window"],
+  [/\b(kab|schedule|dates?|timing|kahan|where)\b/i, "schedule venue date"],
+  [/\b(equesta|e-questa)\b/i, "questa"],
+  [/\b(ehack|e-hack)\b/i, "ehack hack eminence"],
+  [/\b(ad[o]?\s*shuffle)\b/i, "adoshuffle"],
+  [/\b(engenius|ingenius)\b/i, "engenius"],
+  [/\b(empresario|empressario)\b/i, "empresario tecnoesis"],
 ];
 
 function lexicalQuery(text: string) {
@@ -96,21 +104,50 @@ function lexicalQuery(text: string) {
   return terms.map((word) => '"' + word + '"').join(" OR ");
 }
 
+const genericNameWords = new Set("ecell e cell nit nits silchar event events programme startup 2026 2025 2027".split(" "));
+const nameTokens = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
+const titles = chunks.map(({ title }) => nameTokens(title));
+
+function exactTitleMatches(question: string) {
+  const words = nameTokens(question);
+  const phrases = new Set<string>();
+  for (let index = 0; index < words.length; index++) {
+    for (let size = 2; size <= 4 && index + size <= words.length; size++) {
+      const phrase = words.slice(index, index + size);
+      if (phrase.filter((word) => !genericNameWords.has(word) && !stop.has(word)).length >= 2) {
+        phrases.add(phrase.join(" "));
+      }
+    }
+  }
+  return titles.flatMap((title, index) => {
+    const text = " " + title.join(" ") + " ";
+    const length = Math.max(0, ...[...phrases].filter((phrase) => text.includes(" " + phrase + " ")).map((phrase) => phrase.split(" ").length));
+    return length ? [{ id: index + 1, length }] : [];
+  }).sort((a, b) => b.length - a.length).slice(0, 10);
+}
+
 export function createRetriever(keys: string[]) {
   const db = openIndex();
   if (revisionOf(db, "lexical") !== revision) {
     replaceIndex(db, "lexical", () => {
       const insert = db.prepare("INSERT INTO lexical(rowid, title, body) VALUES (?, ?, ?)");
-      for (const chunk of chunks) insert.run(chunk.id, chunk.title, chunk.text);
+      db.exec("DELETE FROM source_notes");
+      const source = db.prepare("INSERT INTO source_notes(id, title, url, verified) VALUES (?, ?, ?, ?)");
+      for (const chunk of chunks) {
+        insert.run(chunk.id, chunk.title, chunk.text);
+        source.run(chunk.id, chunk.title, chunk.source, chunk.verified);
+      }
     });
   }
-  const lexical = db.prepare("SELECT rowid AS id FROM lexical WHERE lexical MATCH ? ORDER BY bm25(lexical, 4.5, 1.0) LIMIT 12");
-  const semantic = db.prepare("SELECT rowid AS id, distance FROM vectors WHERE embedding MATCH ? AND k = 10 ORDER BY distance");
+  const lexical = db.prepare("SELECT rowid AS id FROM lexical WHERE lexical MATCH ? ORDER BY bm25(lexical, 5.0, 1.0) LIMIT 24");
+  const semantic = db.prepare("SELECT rowid AS id, distance FROM vectors WHERE embedding MATCH ? AND k = 24 ORDER BY distance");
+  const countVectors = db.prepare("SELECT COUNT(*) AS value FROM vectors");
   const cache = new Map<string, { value: Float32Array; expires: number }>();
   const indexed = () => revisionOf(db, "vectors") === revision;
   return {
     indexed,
     count: chunks.length,
+    vectorCount: () => indexed() ? Number(countVectors.get()?.value ?? 0) : 0,
     close: () => db.close(),
     async search(question: string, previous: PreviousTurn | undefined, signal: AbortSignal) {
       const followUp = question.length < 34 ||
@@ -144,10 +181,10 @@ export function createRetriever(keys: string[]) {
         }
       }
       const scores = new Map<number, number>();
-      for (const [hits, weight] of [[keywords, 1.2], [meanings, 1], [previousTopic, 0.9]] as const) {
+      for (const [hits, weight] of [[keywords, 1.2], [meanings, 1.05], [previousTopic, 0.9], [exactTitleMatches(question), 1.35]] as const) {
         hits.forEach(({ id }, index) => scores.set(id, (scores.get(id) ?? 0) + weight / (20 + index + 1)));
       }
-      return [...scores].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id]) => chunks[id - 1]);
+      return [...scores].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([id]) => chunks[id - 1]);
     },
   };
 }
