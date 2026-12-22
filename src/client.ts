@@ -177,6 +177,7 @@ async function reply(attempt: NonNullable<typeof lastAttempt>) {
   updateComposer();
   retry.hidden = true;
   topics.hidden = true;
+  notice.classList.remove("visually-hidden");
   notice.textContent = "";
   const pending = appendMessage({ role: "assistant", content: "" });
   pending.row.dataset.live = "true";
@@ -239,6 +240,7 @@ async function reply(attempt: NonNullable<typeof lastAttempt>) {
     messages.push({ role: "user", content: attempt.text }, { role: "assistant", content: text, sources });
     if (messages.length > 40) messages = messages.slice(-40);
     lastAttempt = undefined;
+    notice.classList.add("visually-hidden");
     notice.textContent = "Reply ready.";
     persist();
   } catch (error) {
@@ -304,6 +306,7 @@ document.querySelector("#new-chat")!.addEventListener("click", () => {
   welcome.hidden = false;
   topics.hidden = true;
   question.value = "";
+  notice.classList.remove("visually-hidden");
   notice.textContent = "";
   retry.hidden = true;
   persist();
