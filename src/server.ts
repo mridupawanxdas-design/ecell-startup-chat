@@ -34,7 +34,6 @@ app.get("/api/health", (_req, res) => {
   res.set("Cache-Control", "no-store").json({
     ready: routes.length > 0, generationRoutes: routes.length, preview,
     vectorIndex: retrieval.indexed(), sections: retrieval.count, vectors: retrieval.vectorCount(),
-    vectorModel: retrieval.vectorModel(),
   });
 });
 app.use("/api/chat", rateLimit({
