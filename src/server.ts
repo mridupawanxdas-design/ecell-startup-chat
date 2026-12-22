@@ -6,7 +6,7 @@ import express, { type Response } from "express";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import { ProviderError, complete, geminiKeys, generationRoutes, type GContent } from "./llm.js";
-import { isUnconfirmedReply, parseGroundedDraft, quickCourtesyReply, unconfirmedReply, verifiedReply, VERIFY_SYSTEM, withoutCitationMarkers } from "./grounding.js";
+import { isUnconfirmedReply, normalizeEventMentions, parseGroundedDraft, quickCourtesyReply, unconfirmedReply, verifiedReply, verifiedUnavailableReply, VERIFY_SYSTEM, withoutCitationMarkers } from "./grounding.js";
 import { buildIndex, createRetriever, publishedCompetitionAnswer, publishedEventOverview, publishedRegistrationNextStep, publishedRosterAnswer, publishedTeamDeviceAnswer } from "./retrieval.js";
 
 const keys = geminiKeys();
@@ -118,7 +118,8 @@ app.post("/api/chat", async (req, res) => {
       await send({ type: "done" });
       return;
     }
-    const sources = await retrieval.search(chat.message, previous, signal);
+    const resolvedQuestion = normalizeEventMentions(chat.message);
+    const sources = await retrieval.search(resolvedQuestion, previous, signal);
     if (preview) {
       startStream();
       await send({ type: "delta", text: unconfirmedReply(chat.message, "", previous) });
@@ -130,7 +131,7 @@ app.post("/api/chat", async (req, res) => {
         role: "user",
         parts: [{ text: JSON.stringify({
           today,
-          question: chat.message,
+          question: resolvedQuestion,
           previous,
           references: notes.map(({ title, verified, text }, index) => ({ number: index + 1, title, verified, text })),
         }) }],
@@ -152,13 +153,13 @@ app.post("/api/chat", async (req, res) => {
       const fallback = unconfirmedReply(chat.message, draft.language, previous, "missing" in draft ? draft.missing : undefined);
       if (!("answer" in draft)) {
         console.info("Chat draft had no usable answer", { retry, references: notes.length });
-        return { answer: fallback, accepted: false };
+        return { answer: fallback, accepted: false, unavailableReply: draft.unavailableReply, language: draft.language };
       }
       try {
         const verdict = await complete(routes, VERIFY_SYSTEM, [{
           role: "user",
           parts: [{ text: JSON.stringify({
-            today, question: chat.message, previous, references: notes.map(({ title }) => title),
+            today, question: resolvedQuestion, previous, references: notes.map(({ title }) => title),
             answer: draft.answer,
             mode: "casual" in draft ? "casual" : "factual",
             evidence: "evidence" in draft ? draft.evidence : [],
@@ -176,8 +177,22 @@ app.post("/api/chat", async (req, res) => {
     }
 
     const first = await groundedAttempt(sources.slice(0, 6), false);
-    const answer = first.accepted || sources.length === 0 ? first.answer :
-      (await groundedAttempt(sources, true)).answer;
+    const result = first.accepted || sources.length === 0 ? first : await groundedAttempt(sources, true);
+    let answer = result.answer;
+    const proposed = result.unavailableReply ? result : first;
+    if (!result.accepted && proposed.unavailableReply) {
+      try {
+        const verdict = await complete(routes, VERIFY_SYSTEM, [{
+          role: "user", parts: [{ text: JSON.stringify({
+            today, question: resolvedQuestion, previous, mode: "unavailable", answer: proposed.unavailableReply,
+            references: sources.map(({ title, text }) => ({ title, text })),
+          }) }],
+        }], AbortSignal.any([signal, AbortSignal.timeout(6500)]), { maxTokens: 20, temperature: 0 });
+        answer = verifiedUnavailableReply(proposed.unavailableReply, verdict, chat.message, proposed.language ?? "", previous) ?? answer;
+      } catch {
+        if (disconnected.signal.aborted) return;
+      }
+    }
     startStream();
     await send({ type: "delta", text: answer });
     await send({ type: "done" });

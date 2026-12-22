@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { DIMENSIONS, ProviderError, generate, geminiKeys, generationRoutes, withFailover } from "../dist/llm.js";
-import { isUnconfirmedReply, parseGroundedDraft, quickCourtesyReply, unconfirmedReply, verifiedReply } from "../dist/grounding.js";
+import { isUnconfirmedReply, normalizeEventMentions, parseGroundedDraft, quickCourtesyReply, unconfirmedReply, verifiedReply, verifiedUnavailableReply } from "../dist/grounding.js";
 
 test("handles casual replies with no references while factual questions still require evidence", () => {
   for (const message of [" hlo!! ", "hello", "heloooo"]) {
@@ -38,6 +38,21 @@ test("names the unverified detail and keeps an archived date out of future fallb
   const prior = { question: "Srijan 2027 kaisa event hai?", answer: "Srijan is the E-Cell entrepreneurship summit." };
   assert.match(unconfirmedReply("Where is it?", "en", prior), /venue for Srijan 2027/);
   assert.deepEqual(parseGroundedDraft('{"status":"unknown","language":"en","missing":"rules","answer":"Fake fact"}', []), { language: "en", missing: "rules" });
+});
+
+test("adapts unsuccessful requests without making up an event fact or contact", () => {
+  assert.equal(normalizeEventMentions("when is srijian?"), "when is Srijan?");
+  const participation = "mujhe upcoming srijian mei part lena hain";
+  const fallback = unconfirmedReply(participation, "hi");
+  assert.match(fallback, /Srijan.*signup details.*official form, eligibility aur deadline/);
+  assert.equal(isUnconfirmedReply(fallback), true);
+  const proposal = "I can’t verify the registration status for your company. If you received an acknowledgement, tell me which form it refers to.";
+  const draft = parseGroundedDraft(JSON.stringify({ status: "unknown", language: "en", missing: "status", unavailableReply: proposal }), []);
+  assert.equal(draft.unavailableReply, proposal);
+  assert.equal(verifiedUnavailableReply(proposal, "UNKNOWN", "Is my incorporation approved?", "en"), proposal);
+  assert.equal(verifiedUnavailableReply(proposal, "NO", "Is my incorporation approved?", "en"), undefined);
+  assert.equal(parseGroundedDraft(JSON.stringify({ status: "unknown", unavailableReply: "Apply at https://example.org now." }), []).unavailableReply, undefined);
+  assert.match(verifiedUnavailableReply("I can’t verify the next Srijan signup form.", "UNKNOWN", participation, "en"), /ecell@nits\.ac\.in/);
 });
 
 test("accepts a verbatim evidence quote and keeps numbered citations out of the reply", () => {
@@ -304,6 +319,8 @@ test("stores vectors in SQLite and retrieves both Hinglish and named campus topi
     assert.ok(posterDate.slice(0, 6).some(({ text }) => /9 April 2022 at noon/.test(text) && /10–11 April/.test(text)));
     const quiz = await retriever.search("Business Beats EIC 2025 quiz mein apni branch se kitne log bhej sakte the?", undefined, signal);
     assert.ok(quiz.slice(0, 6).some(({ text }) => /one team of up to four/.test(text) && /department's society/.test(text)));
+    const participation = await retriever.search("mujhe upcoming srijian mei part lena hain", undefined, signal);
+    assert.match(participation[0].title, /Srijan National Innovation/);
     const teamFit = await retriever.search("I like inviting founders and planning speaker sessions. Which E-Cell team is closer to that work?", undefined, signal);
     assert.match(teamFit[0].title, /CurationXStartup/);
     const grouped = await retriever.search("unme jo jo competition hote hain wo", events, signal);

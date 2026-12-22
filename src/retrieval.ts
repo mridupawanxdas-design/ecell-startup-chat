@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import * as sqliteVec from "sqlite-vec";
 import { DEFAULT_EMBEDDING, DIMENSIONS, embed, geminiKeys } from "./llm.js";
+import { normalizeEventMentions } from "./grounding.js";
 
 type Chunk = { id: number; title: string; source: string; verified: string; text: string };
 type Hit = { id: number; distance?: number };
@@ -33,6 +34,7 @@ const competitionLineups = chunks.flatMap((chunk) => {
   return lineup ? [{ id: chunk.id, label: lineup[1], names: lineup[2].split("; ") }] : [];
 });
 const eventOverview = chunks.find(({ title }) => title === "E-Cell initiatives and event families");
+const initiativeNotes = chunks.filter(({ source }) => source === "https://www.ecellnits.org/initiatives");
 const registrationGuide = chunks.find(({ title }) => title.startsWith("Startup registration in India — end-to-end"));
 const departmentNotes = chunks.filter(({ title }) => title.startsWith("Recruitment brochure 2026 —"));
 const departmentTopics: Array<[RegExp, RegExp]> = [
@@ -239,11 +241,13 @@ export async function buildIndex() {
 const stop = new Set(("a an the who how is are was to can do am i me my in on for of with it and what where " +
   "does have has should could which this that they them he she please tell get india startup now current " +
   "ka ki ke ko se me mein pe aur kya kaise kaun kitna hai hain karna karu chahiye mujhe mera meri batao").split(" "));
+const participationIntent = /\b(?:take part|part lena|hissa lena|participat\w*|join|take a place|enter the next|compete|sign me up)\b/i;
 const aliases: [RegExp, string][] = [
   [/\b(ecell|e[ -]cell|nits|nit silchar)\b/i, "silchar ecell"],
   [/\b(ai|artificial intelligence|web|technical)\s+heads?\b/i, "technical leadership"],
   [/\b(heads?|president|team|adhyaksh|pramukh|secretary|roster)\b/i, "leadership department heads associates"],
   [/\b(regist\w*|signup|sign\s+up|apply)\b/i, "registration deadline application"],
+  [participationIntent, "participation registration eligibility signup"],
   [/\b(incorporat\w*|company|shuru|banau|banaun)\b/i, "registration incorporation spice"],
   [/\b(paisa|paise|fund\w*|yojana|schemes?|grants?|sarkari)\b/i, "schemes funding grant"],
   [/\b(manayata|maanayata|recogn\w*|certificate)\b/i, "recognition dpiit eligibility"],
@@ -257,7 +261,8 @@ const aliases: [RegExp, string][] = [
 ];
 
 function expandedTerms(text: string) {
-  return text + " " + aliases.filter(([rule]) => rule.test(text)).map(([, words]) => words).join(" ");
+  const canonical = normalizeEventMentions(text);
+  return canonical + " " + aliases.filter(([rule]) => rule.test(canonical)).map(([, words]) => words).join(" ");
 }
 
 function lexicalQuery(text: string) {
@@ -317,7 +322,7 @@ for (const { id, title } of chunks) {
 
 function exactTitleMatches(question: string) {
   const scores = new Map<number, number>();
-  const lookup = question.replace(/\bempressario\b/gi, "Empresario").replace(/\bsri\s*gen\b/gi, "Srijan");
+  const lookup = normalizeEventMentions(question);
   for (const [phrase, length] of namePhrases(lookup)) {
     for (const id of titleIndex.get(phrase) ?? []) {
       scores.set(id, Math.max(scores.get(id) ?? 0, length));
@@ -371,6 +376,7 @@ export function createRetriever(keys: string[]) {
     vectorCount: () => localCount,
     close: () => db.close(),
     async search(question: string, previous: PreviousTurn | undefined, signal: AbortSignal) {
+      question = normalizeEventMentions(question);
       const titleMatches = exactTitleMatches(question);
       const followUp = !titleMatches.length && (progression.test(question.trim()) ||
         /\b(it|that one|these|those|this one|in them|among them|next step|uske|iske|uska|iska|usme|isme|unme|inme|unmein|inmein|unke|inke|usi|ussi|us route|uss route|aur kya)\b/i.test(question) ||
@@ -393,6 +399,8 @@ export function createRetriever(keys: string[]) {
         /\b(which|what does|where|best|closer|suit\w*|work|do(?:es)?|does what|fit|karti|karta|kaun|kaunsi|konsi)\b/i.test(question);
       const roleNotes = roleQuestion ? departmentNotes.filter(({ title }) =>
         departmentTopics.some(([query, topic]) => query.test(question) && topic.test(title))) : [];
+      const initiativeContext = participationIntent.test(question) && !/\b(?:past|how did|was held|karte the|last year)\b/i.test(question)
+        ? initiativeNotes.filter(({ title }) => matchesProgram(context, title)) : [];
       const localQuery = localEmbedding(context);
       const similar = localQuery ? distinctParents(local.all(localQuery) as unknown as Hit[], 0.86) : [];
       let meanings: Hit[] = [];
@@ -425,7 +433,7 @@ export function createRetriever(keys: string[]) {
         /\b(heads?|president|core team|secretar\w*|leadership|roster)\b/i.test(teamContext);
       const historical = /\b(20\d{2}|former|previous|past|last year)\b/i.test(question);
       const ranked = [...scores].sort((a, b) => b[1] - a[1]).map(([id]) => id);
-      const priority = teamLookup && !historical ? roster : [...roleNotes, ...lineups, ...processGuide];
+      const priority = teamLookup && !historical ? roster : [...roleNotes, ...initiativeContext, ...lineups, ...processGuide];
       const ordered = [...new Set([...priority.map(({ id }) => id), ...ranked])];
       return ordered.slice(0, 10).map((id) => chunks[id - 1]);
     },
