@@ -5,7 +5,7 @@ import express, { type Response } from "express";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import { ProviderError, complete, geminiKeys, generationRoutes, type GContent } from "./llm.js";
-import { parseGroundedDraft, unconfirmedReply, VERIFY_SYSTEM, withoutCitationMarkers } from "./grounding.js";
+import { parseGroundedDraft, unconfirmedReply, verifiedReply, VERIFY_SYSTEM, withoutCitationMarkers } from "./grounding.js";
 import { buildIndex, createRetriever } from "./retrieval.js";
 
 const keys = geminiKeys();
@@ -112,7 +112,15 @@ app.post("/api/chat", async (req, res) => {
         references: sources.map(({ title, verified, text }, index) => ({ number: index + 1, title, verified, text })),
       }) }],
     }];
-    const draft = parseGroundedDraft(await complete(routes, system, contents, signal), sources);
+    let generated = "";
+    try {
+      generated = await complete(routes, system, contents, AbortSignal.any([signal, AbortSignal.timeout(28_000)]),
+        { maxTokens: 1100, temperature: 0.25 });
+    } catch (error) {
+      signal.throwIfAborted();
+      if (error instanceof ProviderError && error.blocked) throw error;
+    }
+    const draft = parseGroundedDraft(generated, sources);
     let answer = unconfirmedReply(chat.message, draft.language);
     if ("answer" in draft) {
       try {
@@ -122,8 +130,8 @@ app.post("/api/chat", async (req, res) => {
             today, question: chat.message, previous,
             answer: draft.answer, evidence: draft.evidence,
           }) }],
-        }], AbortSignal.any([signal, AbortSignal.timeout(19_000)]));
-        if (/^yes[.!]?$/i.test(verdict.trim())) answer = draft.answer;
+        }], AbortSignal.any([signal, AbortSignal.timeout(13_000)]), { maxTokens: 40, temperature: 0 });
+        answer = verifiedReply(draft, verdict, chat.message);
       } catch {
         // Treat an unavailable verification pass as unconfirmed.
         signal.throwIfAborted();

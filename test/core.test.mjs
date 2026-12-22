@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { DIMENSIONS, ProviderError, generate, geminiKeys, generationRoutes, withFailover } from "../dist/llm.js";
-import { parseGroundedDraft, unconfirmedReply } from "../dist/grounding.js";
+import { parseGroundedDraft, unconfirmedReply, verifiedReply } from "../dist/grounding.js";
 
 test("accepts a verbatim evidence quote and keeps numbered citations out of the reply", () => {
   const notes = [{
@@ -17,6 +17,12 @@ test("accepts a verbatim evidence quote and keeps numbered citations out of the 
     evidence: [{ note: 1, quote: "17 January 2026 at New Gallery" }],
   };
   assert.equal(parseGroundedDraft(JSON.stringify(draft), notes).answer, "Bid-Wise New Gallery mein listed tha.");
+  const partial = parseGroundedDraft(JSON.stringify({
+    ...draft, status: "partial", answer: "2026 mein New Gallery listed thi. Next edition confirm nahi hai.",
+  }), notes);
+  assert.ok("answer" in partial);
+  assert.match(verifiedReply(partial, "PARTIAL", "Bid-Wise kab hai?"), /ecell@nits\.ac\.in/);
+  assert.doesNotMatch(verifiedReply(partial, "NO", "Bid-Wise kab hai?"), /New Gallery/);
   draft.evidence[0].quote = "18 January 2026 at New Gallery";
   assert.deepEqual(parseGroundedDraft(JSON.stringify(draft), notes), { language: "hinglish" });
   assert.match(unconfirmedReply("Next Bid-Wise kab hai?", ""), /ecell@nits\.ac\.in par pooch sakte ho/);
@@ -172,7 +178,7 @@ test("stores vectors in SQLite and retrieves both Hinglish and named campus topi
     await retriever.search("谁", undefined, signal);
     assert.ok(calls.includes("task: search result | query: 谁"));
     const event = await retriever.search("Bid-Wise ka registration deadline kya tha aur team mein kitne log?", undefined, signal);
-    assert.ok(event.length <= 10);
+    assert.ok(event.length <= 5);
     assert.match(event[0].title, /Bid-Wise/);
     assert.match(event[0].text, /12 January 2026/);
   } finally {

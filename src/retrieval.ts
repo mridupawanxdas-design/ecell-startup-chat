@@ -106,24 +106,38 @@ function lexicalQuery(text: string) {
 
 const genericNameWords = new Set("ecell e cell nit nits silchar event events programme startup 2026 2025 2027".split(" "));
 const nameTokens = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
-const titles = chunks.map(({ title }) => nameTokens(title));
 
-function exactTitleMatches(question: string) {
-  const words = nameTokens(question);
-  const phrases = new Set<string>();
+function namePhrases(text: string) {
+  const words = nameTokens(text);
+  const phrases = new Map<string, number>();
   for (let index = 0; index < words.length; index++) {
     for (let size = 2; size <= 4 && index + size <= words.length; size++) {
       const phrase = words.slice(index, index + size);
       if (phrase.filter((word) => !genericNameWords.has(word) && !stop.has(word)).length >= 2) {
-        phrases.add(phrase.join(" "));
+        phrases.set(phrase.join(" "), size);
       }
     }
   }
-  return titles.flatMap((title, index) => {
-    const text = " " + title.join(" ") + " ";
-    const length = Math.max(0, ...[...phrases].filter((phrase) => text.includes(" " + phrase + " ")).map((phrase) => phrase.split(" ").length));
-    return length ? [{ id: index + 1, length }] : [];
-  }).sort((a, b) => b.length - a.length).slice(0, 10);
+  return phrases;
+}
+
+const titleIndex = new Map<string, number[]>();
+for (const { id, title } of chunks) {
+  for (const phrase of namePhrases(title).keys()) {
+    const matches = titleIndex.get(phrase);
+    if (matches) matches.push(id);
+    else titleIndex.set(phrase, [id]);
+  }
+}
+
+function exactTitleMatches(question: string) {
+  const scores = new Map<number, number>();
+  for (const [phrase, length] of namePhrases(question)) {
+    for (const id of titleIndex.get(phrase) ?? []) {
+      scores.set(id, Math.max(scores.get(id) ?? 0, length));
+    }
+  }
+  return [...scores].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([id]) => ({ id }));
 }
 
 export function createRetriever(keys: string[]) {
@@ -160,14 +174,18 @@ export function createRetriever(keys: string[]) {
       const prior = previous && followUp ? lexicalQuery(previous.answer.slice(0, 400)) : "";
       const keywords = query ? lexical.all(query) as unknown as Hit[] : [];
       const previousTopic = prior ? (lexical.all(prior) as unknown as Hit[]).slice(0, 3) : [];
+      const titleMatches = exactTitleMatches(question);
       let meanings: Hit[] = [];
       if (indexed() && keys.length) {
         try {
           const saved = cache.get(context);
           let vector = saved && saved.expires > Date.now() ? saved.value : undefined;
-          if (!vector) {
+          if (vector && saved) {
+            cache.delete(context);
+            cache.set(context, saved);
+          } else {
             const [value] = await embed(keys, model, [{ text: context }], "RETRIEVAL_QUERY",
-              AbortSignal.any([signal, AbortSignal.timeout(11000)]));
+              AbortSignal.any([signal, AbortSignal.timeout(titleMatches.length ? 4500 : 8500)]));
             vector = value;
             if (cache.size >= 100) cache.delete(cache.keys().next().value!);
             cache.set(context, { value, expires: Date.now() + 5 * 60_000 });
@@ -181,10 +199,11 @@ export function createRetriever(keys: string[]) {
         }
       }
       const scores = new Map<number, number>();
-      for (const [hits, weight] of [[keywords, 1.2], [meanings, 1.05], [previousTopic, 0.9], [exactTitleMatches(question), 1.35]] as const) {
+      for (const [hits, weight] of [[keywords, 1.2], [meanings, 1.05], [previousTopic, 0.9], [titleMatches, 1.35]] as const) {
         hits.forEach(({ id }, index) => scores.set(id, (scores.get(id) ?? 0) + weight / (20 + index + 1)));
       }
-      return [...scores].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([id]) => chunks[id - 1]);
+      const limit = titleMatches.length && titleMatches.length < 4 ? 5 : 10;
+      return [...scores].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([id]) => chunks[id - 1]);
     },
   };
 }

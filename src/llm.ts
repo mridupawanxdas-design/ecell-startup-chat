@@ -190,6 +190,7 @@ export async function generate(
 
 async function openGeneration(
   { provider, key, model }: Route, system: string, contents: GContent[], signal: AbortSignal,
+  { maxTokens = 1800, temperature = 0.45 }: { maxTokens?: number; temperature?: number } = {},
 ) {
   const controller = new AbortController();
   const attempt = AbortSignal.any([signal, controller.signal]);
@@ -200,13 +201,13 @@ async function openGeneration(
       api + encodeURIComponent(model) + ":streamGenerateContent?alt=sse", { "x-goog-api-key": key }, {
       contents,
       systemInstruction: { parts: [{ text: system }] },
-      generationConfig: { maxOutputTokens: 1800, temperature: 0.45,
+      generationConfig: { maxOutputTokens: maxTokens, temperature,
         ...(model.startsWith("gemini-3") ? { thinkingConfig: { thinkingLevel: "minimal" } } : {}) },
     }, attempt) : await post("https://openrouter.ai/api/v1/chat/completions", { Authorization: "Bearer " + key }, {
       model,
       stream: true,
-      max_tokens: 1800,
-      temperature: 0.45,
+      max_tokens: maxTokens,
+      temperature,
       reasoning: { enabled: false, exclude: true },
       messages: [
         { role: "system", content: system },
@@ -230,9 +231,12 @@ async function openGeneration(
   }
 }
 
-export async function complete(routes: Route[], system: string, contents: GContent[], signal: AbortSignal) {
+export async function complete(
+  routes: Route[], system: string, contents: GContent[], signal: AbortSignal,
+  options?: { maxTokens?: number; temperature?: number },
+) {
   return withFailover(routes, async (route) => {
-    const response = await openGeneration(route, system, contents, signal);
+    const response = await openGeneration(route, system, contents, signal, options);
     try {
       let text = response.first;
       for await (const part of response.stream) text += part;
