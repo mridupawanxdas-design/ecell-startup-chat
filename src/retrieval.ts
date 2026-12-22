@@ -249,7 +249,7 @@ export function createRetriever(keys: string[]) {
       for (const [hits, weight] of [[keywords, 1.2], [meanings, 1.05], [previousTopic, 0.9], [previousTitles, 1.1], [titleMatches, 1.35]] as const) {
         hits.forEach(({ id }, index) => scores.set(id, (scores.get(id) ?? 0) + weight / (20 + index + 1)));
       }
-      const limit = !broader && titleMatches.length && titleMatches.length < 4 ? 5 : 10;
+      const limit = broader ? 10 : titleMatches.length > 0 && titleMatches.length < 4 ? 5 : 6;
       const teamLookup = /\b(ecell|e[ -]cell|nits|nit silchar)\b/i.test(context) &&
         /\b(heads?|president|team|secretar\w*|leadership|roster)\b/i.test(context);
       const historical = /\b(20\d{2}|former|previous|past|last year)\b/i.test(question);
