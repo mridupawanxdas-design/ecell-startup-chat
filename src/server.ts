@@ -6,7 +6,7 @@ import express, { type Response } from "express";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import { ProviderError, complete, geminiKeys, generationRoutes, type GContent } from "./llm.js";
-import { parseGroundedDraft, quickGreeting, unconfirmedReply, verifiedReply, VERIFY_SYSTEM, withoutCitationMarkers } from "./grounding.js";
+import { parseGroundedDraft, quickCourtesyReply, unconfirmedReply, verifiedReply, VERIFY_SYSTEM, withoutCitationMarkers } from "./grounding.js";
 import { buildIndex, createRetriever, publishedRosterAnswer } from "./retrieval.js";
 
 const keys = geminiKeys();
@@ -96,7 +96,7 @@ app.post("/api/chat", async (req, res) => {
 
   try {
     const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(new Date());
-    const directAnswer = quickGreeting(chat.message) ?? publishedRosterAnswer(chat.message, today);
+    const directAnswer = quickCourtesyReply(chat.message) ?? publishedRosterAnswer(chat.message, today);
     if (directAnswer) {
       startStream();
       await send({ type: "delta", text: directAnswer });
@@ -142,7 +142,7 @@ app.post("/api/chat", async (req, res) => {
         const verdict = await complete(routes, VERIFY_SYSTEM, [{
           role: "user",
           parts: [{ text: JSON.stringify({
-            today, question: chat.message, previous,
+            today, question: chat.message, previous, references: notes.map(({ title }) => title),
             answer: draft.answer,
             mode: "casual" in draft ? "casual" : "factual",
             evidence: "evidence" in draft ? draft.evidence : [],

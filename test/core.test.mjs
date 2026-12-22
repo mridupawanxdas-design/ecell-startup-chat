@@ -4,11 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { DIMENSIONS, ProviderError, generate, geminiKeys, generationRoutes, withFailover } from "../dist/llm.js";
-import { parseGroundedDraft, quickGreeting, unconfirmedReply, verifiedReply } from "../dist/grounding.js";
+import { parseGroundedDraft, quickCourtesyReply, unconfirmedReply, verifiedReply } from "../dist/grounding.js";
 
 test("handles casual replies with no references while factual questions still require evidence", () => {
-  assert.equal(quickGreeting(" hlo!! "), "Hey! What’s on your mind?");
-  assert.equal(quickGreeting("Hi, who is the president?"), undefined);
+  for (const message of [" hlo!! ", "hello", "heloooo"]) {
+    assert.equal(quickCourtesyReply(message), "Hey! What’s on your mind?");
+  }
+  assert.equal(quickCourtesyReply("byeee"), "See you! Take care.");
+  assert.equal(quickCourtesyReply("Hi, who is the president?"), undefined);
   const casual = parseGroundedDraft(JSON.stringify({
     status: "casual", language: "hinglish", answer: "Bilkul, main yahin hoon. Bolo!",
   }), []);
@@ -36,6 +39,8 @@ test("accepts a verbatim evidence quote and keeps numbered citations out of the 
   }), notes);
   assert.ok("answer" in partial);
   assert.match(verifiedReply(partial, "PARTIAL", "Bid-Wise kab hai?"), /ecell@nits\.ac\.in/);
+  const clarify = { ...partial, answer: "2026 mein New Gallery listed thi. Kaunsi edition ki baat kar rahe ho?" };
+  assert.equal(verifiedReply(clarify, "CLARIFY", "Bid-Wise mein jaana hai"), clarify.answer);
   assert.doesNotMatch(verifiedReply(partial, "NO", "Bid-Wise kab hai?"), /New Gallery/);
   draft.evidence[0].quote = "18 January 2026 at New Gallery";
   assert.deepEqual(parseGroundedDraft(JSON.stringify(draft), notes), { language: "hinglish" });
@@ -203,6 +208,8 @@ test("stores vectors in SQLite and retrieves both Hinglish and named campus topi
     assert.ok(event.length <= 5);
     assert.match(event[0].title, /Bid-Wise/);
     assert.match(event[0].text, /12 January 2026/);
+    const hackathon = await retriever.search("business hackathon mei register karna hain", undefined, signal);
+    assert.ok(hackathon.slice(0, 3).some(({ text }) => /registration deadline of 10 January 2026/.test(text)));
   } finally {
     retriever.close();
   }

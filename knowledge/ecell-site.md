@@ -114,7 +114,7 @@ Startup Expo was listed for 16 January 2026 at New Gallery. Applications closed 
 Source: https://www.ecellnits.org/EMPRESARIO
 Verified: 2026-12-22
 
-Business Hackathon was listed for 17 January 2026 at the Startup Centre. Teams had 3 to 5 members, with a 10 January 2026 deadline. The format included an online submission followed by an on-site hackathon.
+The Empresario Business Hackathon at Tecnoesis 2026 was listed for 17 January 2026 at the Startup Centre. Teams had 3 to 5 members, with a registration deadline of 10 January 2026. The format included an online submission followed by an on-site hackathon. These details apply to the January 2026 edition only. The page does not confirm registration for a later edition.
 
 ## Bid-Wise Silent Grid auction — Empresario Tecnoesis 2026
 Source: https://www.ecellnits.org/EMPRESARIO
