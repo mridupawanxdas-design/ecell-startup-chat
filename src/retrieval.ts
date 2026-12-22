@@ -11,6 +11,7 @@ type PreviousTurn = { question: string; answer: string };
 
 const directory = resolve(process.env.DATA_DIR || "data");
 const model = process.env.GEMINI_EMBEDDING_MODEL || DEFAULT_EMBEDDING;
+const LOCAL_DIMENSIONS = 2048;
 const memory = readdirSync("knowledge").filter((file) => file.endsWith(".md")).sort()
   .map((file) => readFileSync(resolve("knowledge", file), "utf8").replace(/\r\n/g, "\n"));
 const revision = createHash("sha256").update(JSON.stringify(memory)).update(model).update("schema-3").digest("hex");
@@ -31,12 +32,31 @@ const competitionLineups = chunks.flatMap((chunk) => {
   const lineup = chunk.text.match(/^(.+) competitions: (.+)\.$/m);
   return lineup ? [{ id: chunk.id, label: lineup[1], names: lineup[2].split("; ") }] : [];
 });
+const eventOverview = chunks.find(({ title }) => title === "E-Cell initiatives and event families");
+const registrationGuide = chunks.find(({ title }) => title.startsWith("Startup registration in India — end-to-end"));
+const progression = /^(?:and\s+)?(?:then(?: what)?|next(?: steps?)?|what now|what's next|and after that|aur|fir|phir|uske baad(?: kya)?|iske baad(?: kya)?|ab kya)(?:\s*[?!.…]+)?$/i;
+const incorporationTopic = /\b(?:incorporat\w*|spic[e]?\+?|fillip|llp|private limited|(?:register|registration).{0,28}(?:startup|company)|startup.{0,28}(?:register|registration))\b/i;
+const broadEvents = /\b(events?|programmes?|initiatives?)\b/i;
 const listing = /\b(competitions?|contests?|challenges?|spardha)\b/i;
 const specificDetail = /\b(20\d{2}|\d+\.\d+|current|upcoming|next|latest|this year|is saal|iss saal|abhi|naya|registration|register|signup|join|apply|deadline|fees?|free|cost|eligib\w*|only|who can|team size|winners?|rules?|dates?|when|kab|format|venue|kahan|where)\b/i;
 
 function matchesProgram(text: string, label: string) {
   const name = label.split(/[ (]/, 1)[0].toLowerCase();
   return nameTokens(text.replace(/empressario/gi, "Empresario")).includes(name);
+}
+
+export function publishedEventOverview(question: string) {
+  if (!eventOverview || !broadEvents.test(question) || specificDetail.test(question) || listing.test(question) ||
+      /\b(past|held|happened|were there|last|history|count|how many|kitne)\b/i.test(question) ||
+      /\b(engenius|empresario|tecnoesis|eic|eminence|srijan)\b/i.test(question)) return;
+  const hinglish = /\b(kya|kaun|hote|hain|karwate|hota|batao|saal)\b/i.test(question);
+  const eventRequest = /\b(what|which|types|list|hosted|hosts|organis\w*|organiz\w*|annual|in a year|every year|kya|kaun|batao)\b/i;
+  if (!eventRequest.test(question) || !/^[\p{Script=Latin}\p{N}\p{P}\p{Z}\s]+$/u.test(question)) return;
+  const facts = eventOverview.text.split("\n").filter((line) => line.startsWith("- **"));
+  if (!facts.length) return;
+  const heading = hinglish ? "E-Cell NIT Silchar mein saal bhar ye main events hote hain:" :
+    "E-Cell NIT Silchar’s main event programmes across the year:";
+  return heading + "\n\n" + facts.join("\n");
 }
 
 export function publishedCompetitionAnswer(question: string, previous?: PreviousTurn) {
@@ -60,14 +80,14 @@ export function publishedCompetitionAnswer(question: string, previous?: Previous
   }
   if (!listing.test(question) || /\b(win|best|recommend|suggest|prepare|preparation|tips|kaise|kyu|kyun)\b/i.test(question)) return;
   if (!/\b(what|which|names?|list|kaun|kya|jo jo|hote|hota|naam|batao)\b/i.test(question) && question.length > 25) return;
-  if (!named.length && /\bsrijan\b/i.test(question)) return;
   const context = `${previous?.question ?? ""} ${previous?.answer ?? ""}`;
   const lineups = named.length ? named : competitionLineups.filter(({ label }) => matchesProgram(context, label));
   const allPrograms = /\b(e[ -]?cell|nits|nit silchar)\b/i.test(question);
   const results = lineups.length ? lineups : allPrograms ? competitionLineups : [];
   if (!results.length) return;
   const rows = results.map(({ label, names }) => `- **${label}** — ${names.join(", ")}`);
-  if (/\bsrijan\b/i.test(named.length ? question : `${question} ${context}`)) {
+  if (!results.some(({ label }) => matchesProgram("Srijan", label)) &&
+      /\bsrijan\b/i.test(named.length ? question : `${question} ${context}`)) {
     rows.push(hinglish ? "- **Srijan** — iske liye verified competition list mere paas nahi hai." :
       "- **Srijan** — I don’t have a verified competition lineup.");
   }
@@ -124,6 +144,7 @@ function openIndex() {
     CREATE TABLE IF NOT EXISTS source_notes (id INTEGER PRIMARY KEY, title TEXT, url TEXT, verified TEXT);
     CREATE VIRTUAL TABLE IF NOT EXISTS lexical USING fts5(title, body, tokenize='unicode61 remove_diacritics 2');
     CREATE VIRTUAL TABLE IF NOT EXISTS vectors USING vec0(embedding float[${DIMENSIONS}] distance_metric=cosine);
+    CREATE VIRTUAL TABLE IF NOT EXISTS local_vectors USING vec0(embedding float[${LOCAL_DIMENSIONS}] distance_metric=cosine);
   `);
   return db;
 }
@@ -132,12 +153,12 @@ function revisionOf(db: DatabaseSync, name: string) {
   return db.prepare("SELECT revision FROM metadata WHERE name = ?").get(name)?.revision;
 }
 
-function replaceIndex(db: DatabaseSync, name: "lexical" | "vectors", write: () => void) {
+function replaceIndex(db: DatabaseSync, name: "lexical" | "vectors" | "local_vectors", write: () => void, indexRevision = revision) {
   db.exec("BEGIN IMMEDIATE");
   try {
     db.exec("DELETE FROM " + name);
     write();
-    db.prepare("INSERT OR REPLACE INTO metadata VALUES (?, ?)").run(name, revision);
+    db.prepare("INSERT OR REPLACE INTO metadata VALUES (?, ?)").run(name, indexRevision);
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
@@ -185,11 +206,38 @@ const aliases: [RegExp, string][] = [
   [/\b(empresario|empressario)\b/i, "empresario tecnoesis"],
 ];
 
+function expandedTerms(text: string) {
+  return text + " " + aliases.filter(([rule]) => rule.test(text)).map(([, words]) => words).join(" ");
+}
+
 function lexicalQuery(text: string) {
-  const expanded = text + " " + aliases.filter(([rule]) => rule.test(text)).map(([, words]) => words).join(" ");
+  const expanded = expandedTerms(text);
   const terms = [...new Set(expanded.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]+/gu) ?? [])]
     .filter((term) => !stop.has(term)).slice(0, 38);
   return terms.map((word) => '"' + word + '"').join(" OR ");
+}
+
+// Compact local vectors keep similarity search available without an API call.
+// Word features carry most of the score; character features handle spelling variation.
+export function localEmbedding(text: string): Float32Array | undefined {
+  const words = new Set(nameTokens(expandedTerms(text.normalize("NFKC")))
+    .filter((word) => word.length >= 2 && !stop.has(word)));
+  if (!words.size) return;
+  const vector = new Float32Array(LOCAL_DIMENSIONS);
+  const features = new Map<string, number>();
+  for (const word of words) {
+    features.set(`word:${word}`, 2);
+    const letters = Array.from(`^${word}$`);
+    for (let offset = 0; offset + 3 <= letters.length; offset++) {
+      features.set(`tri:${letters.slice(offset, offset + 3).join("")}`, 0.4);
+    }
+  }
+  for (const [feature, weight] of features) {
+    let hash = 2166136261;
+    for (let offset = 0; offset < feature.length; offset++) hash = Math.imul(hash ^ feature.charCodeAt(offset), 16777619);
+    vector[(hash >>> 0) % LOCAL_DIMENSIONS] += hash >>> 31 ? -weight : weight;
+  }
+  return vector;
 }
 
 const genericNameWords = new Set("ecell e cell nit nits silchar event events programme startup 2026 2025 2027".split(" "));
@@ -240,20 +288,42 @@ export function createRetriever(keys: string[]) {
       }
     });
   }
+  const localRevision = `${revision}:word-character-1`;
+  if (revisionOf(db, "local_vectors") !== localRevision) {
+    replaceIndex(db, "local_vectors", () => {
+      const insert = db.prepare("INSERT INTO local_vectors(rowid, embedding) VALUES (?, ?)");
+      passages.forEach(({ title, text }, index) => {
+        const vector = localEmbedding(`${title}\n${text}`);
+        if (vector) insert.run(BigInt(index + 1), vector);
+      });
+    }, localRevision);
+  }
   const lexical = db.prepare("SELECT rowid AS id FROM lexical WHERE lexical MATCH ? ORDER BY bm25(lexical, 5.0, 1.0) LIMIT 24");
   const semantic = db.prepare("SELECT rowid AS id, distance FROM vectors WHERE embedding MATCH ? AND k = 40 ORDER BY distance");
-  const countVectors = db.prepare("SELECT COUNT(*) AS value FROM vectors");
+  const local = db.prepare("SELECT rowid AS id, distance FROM local_vectors WHERE embedding MATCH ? AND k = 40 ORDER BY distance");
+  const vectorCount = db.prepare("SELECT COUNT(*) AS value FROM local_vectors");
   const cache = new Map<string, { value: Float32Array; expires: number }>();
-  const indexed = () => revisionOf(db, "vectors") === revision;
+  const neuralIndexed = () => revisionOf(db, "vectors") === revision;
+  const localCount = Number(vectorCount.get()?.value ?? 0);
+  function distinctParents(matches: Hit[], maximumDistance: number) {
+    const parents = new Set<number>();
+    for (const { id, distance } of matches) {
+      const parent = passages[id - 1]?.id;
+      if (parent !== undefined && distance !== undefined && distance < maximumDistance) parents.add(parent);
+    }
+    return Array.from(parents, (id) => ({ id }));
+  }
   return {
-    indexed,
+    indexed: () => localCount > 0,
+    neuralIndexed,
     count: chunks.length,
-    vectorCount: () => indexed() ? Number(countVectors.get()?.value ?? 0) : 0,
+    vectorCount: () => localCount,
     close: () => db.close(),
     async search(question: string, previous: PreviousTurn | undefined, signal: AbortSignal) {
       const titleMatches = exactTitleMatches(question);
-      const followUp = !titleMatches.length && (question.length < 34 ||
-        /\b(it|that one|these|those|this one|in them|among them|next step|uske|iske|uska|iska|usme|isme|unme|inme|unmein|inmein|unke|inke|usi|ussi|us route|uss route|aur kya)\b/i.test(question));
+      const followUp = !titleMatches.length && (progression.test(question.trim()) ||
+        /\b(it|that one|these|those|this one|in them|among them|next step|uske|iske|uska|iska|usme|isme|unme|inme|unmein|inmein|unke|inke|usi|ussi|us route|uss route|aur kya)\b/i.test(question) ||
+        (question.length < 34 && !broadEvents.test(question)));
       const context = previous && followUp
         ? question + "\nPrevious question: " + previous.question.slice(0, 250) +
           "\nPrevious answer: " + previous.answer.slice(0, 400)
@@ -265,8 +335,13 @@ export function createRetriever(keys: string[]) {
       const previousTitles = previous && followUp ? exactTitleMatches(previous.question) : [];
       const lineups = listing.test(question)
         ? competitionLineups.filter(({ label }) => matchesProgram(context, label)) : [];
+      const processGuide = registrationGuide && incorporationTopic.test(context) &&
+        (progression.test(question.trim()) || /\b(?:all|full|checklist|steps?|process|kaise)\b/i.test(question))
+        ? [registrationGuide] : [];
+      const localQuery = localEmbedding(context);
+      const similar = localQuery ? distinctParents(local.all(localQuery) as unknown as Hit[], 0.86) : [];
       let meanings: Hit[] = [];
-      if (indexed() && keys.length) {
+      if (neuralIndexed() && keys.length) {
         try {
           const saved = cache.get(context);
           let vector = saved && saved.expires > Date.now() ? saved.value : undefined;
@@ -280,22 +355,14 @@ export function createRetriever(keys: string[]) {
             if (cache.size >= 100) cache.delete(cache.keys().next().value!);
             cache.set(context, { value, expires: Date.now() + 5 * 60_000 });
           }
-          const matches = semantic.all(vector) as unknown as Hit[];
-          // Omit very weak results, especially on general questions.
-          const parents = new Set<number>();
-          for (const { id, distance } of matches) {
-            const parent = passages[id - 1]?.id;
-            if (parent === undefined || parents.has(parent) || (distance ?? 1) >= 0.65) continue;
-            parents.add(parent);
-            meanings.push({ id: parent });
-          }
+          meanings = distinctParents(semantic.all(vector) as unknown as Hit[], 0.65);
         } catch {
           signal.throwIfAborted();
           // Still serve the curated index during embedding API incidents.
         }
       }
       const scores = new Map<number, number>();
-      for (const [hits, weight] of [[keywords, 1.2], [meanings, 1.05], [previousTopic, 0.9], [previousTitles, 1.1], [titleMatches, 1.35]] as const) {
+      for (const [hits, weight] of [[keywords, 1.2], [meanings, 1.05], [similar, 0.5], [previousTopic, 0.9], [previousTitles, 1.1], [titleMatches, 1.35]] as const) {
         hits.forEach(({ id }, index) => scores.set(id, (scores.get(id) ?? 0) + weight / (20 + index + 1)));
       }
       const teamContext = previous && followUp ? `${question}\n${previous.question}` : question;
@@ -303,7 +370,7 @@ export function createRetriever(keys: string[]) {
         /\b(heads?|president|core team|secretar\w*|leadership|roster)\b/i.test(teamContext);
       const historical = /\b(20\d{2}|former|previous|past|last year)\b/i.test(question);
       const ranked = [...scores].sort((a, b) => b[1] - a[1]).map(([id]) => id);
-      const priority = teamLookup && !historical ? roster : lineups;
+      const priority = teamLookup && !historical ? roster : [...lineups, ...processGuide];
       const ordered = [...new Set([...priority.map(({ id }) => id), ...ranked])];
       return ordered.slice(0, 10).map((id) => chunks[id - 1]);
     },

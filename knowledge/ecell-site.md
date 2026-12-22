@@ -12,7 +12,13 @@ For E-Cell NIT Silchar event questions, recruitment, collaborations, mentorship 
 Source: https://www.ecellnits.org/initiatives
 Verified: 2026-12-22
 
-The E-Cell NIT Silchar initiatives page lists EnGenius, Empresario, EIC, Eminence and Srijan. EnGenius is the fresher orientation. Empresario is the entrepreneurship module of Tecnoesis. EIC is an inter-branch event. Eminence is a business problem-solving competition. Srijan is the National Innovation and Entrepreneurship Summit. An initiative listing does not announce dates or registration for a new edition.
+The E-Cell NIT Silchar initiatives page lists five event families across the year. The families include orientation, entrepreneurship competitions, business challenges and a summit. An initiative listing does not announce dates or registration for a new edition.
+
+- **EnGenius** — fresher orientation and entrepreneurship challenges.
+- **Empresario** — entrepreneurship competitions at Tecnoesis.
+- **EIC** — inter-branch Entrepreneurship and Innovation Challenge.
+- **Eminence** — business problem-solving and pitching.
+- **Srijan** — the National Innovation and Entrepreneurship Summit.
 
 ## 2026 student recruitment status
 Source: https://www.ecellnits.org/recruitment

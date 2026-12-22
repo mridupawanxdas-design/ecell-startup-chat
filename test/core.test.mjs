@@ -183,7 +183,14 @@ test("stores vectors in SQLite and retrieves both Hinglish and named campus topi
     });
     return Response.json({ embeddings });
   });
-  const { buildIndex, createRetriever, overlappingPassages, publishedCompetitionAnswer, publishedRosterAnswer } = await import("../dist/retrieval.js");
+  const { buildIndex, createRetriever, localEmbedding, overlappingPassages, publishedCompetitionAnswer, publishedEventOverview, publishedRosterAnswer } = await import("../dist/retrieval.js");
+  for (const question of ["events hosted in a year", "kya kya events hote hain", "What events does E-Cell organize?"]) {
+    assert.match(publishedEventOverview(question), /EnGenius[\s\S]*Empresario[\s\S]*EIC[\s\S]*Eminence[\s\S]*Srijan/);
+  }
+  assert.equal(publishedEventOverview("What events will be hosted in 2027?"), undefined);
+  assert.equal(publishedEventOverview("What events were held in 2024?"), undefined);
+  assert.equal(localEmbedding("and the"), undefined);
+  assert.ok(localEmbedding("business hackathon").some((value) => value !== 0));
   const events = {
     question: "mujhe yhi pe batao",
     answer: "EnGenius, Tecnoesis ka Empresario module, inter-branch EIC, Eminence, aur annual summit Srijan.",
@@ -214,10 +221,24 @@ test("stores vectors in SQLite and retrieves both Hinglish and named campus topi
   assert.doesNotMatch(roster, /Dev Mehrotra/);
   assert.equal(publishedRosterAnswer(rosterQuestion, "2027-09-01"), undefined);
   assert.equal(publishedRosterAnswer("Who headed E-Cell NIT Silchar in 2024?", "2026-12-22"), undefined);
+  const localOnly = createRetriever([]);
+  try {
+    assert.equal(localOnly.indexed(), true);
+    assert.equal(localOnly.neuralIndexed(), false);
+    assert.ok(localOnly.vectorCount() > localOnly.count);
+    const reg = await localOnly.search("then", {
+      question: "What’s the all step to register a startup in India?",
+      answer: "Start with the legal entity that fits your ownership and financing plans, such as a private limited company or LLP, then apply separately for recognition after you incorporate.",
+    }, new AbortController().signal);
+    assert.match(reg[0].title, /filing checklist and next steps/);
+  } finally {
+    localOnly.close();
+  }
   const vectorCount = await buildIndex();
   const retriever = createRetriever(["test-key"]);
   try {
     assert.equal(retriever.indexed(), true);
+    assert.equal(retriever.neuralIndexed(), true);
     assert.ok(vectorCount > retriever.count);
     assert.equal(retriever.vectorCount(), vectorCount);
     const signal = new AbortController().signal;

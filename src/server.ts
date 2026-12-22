@@ -7,7 +7,7 @@ import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import { ProviderError, complete, geminiKeys, generationRoutes, type GContent } from "./llm.js";
 import { isUnconfirmedReply, parseGroundedDraft, quickCourtesyReply, unconfirmedReply, verifiedReply, VERIFY_SYSTEM, withoutCitationMarkers } from "./grounding.js";
-import { buildIndex, createRetriever, publishedCompetitionAnswer, publishedRosterAnswer } from "./retrieval.js";
+import { buildIndex, createRetriever, publishedCompetitionAnswer, publishedEventOverview, publishedRosterAnswer } from "./retrieval.js";
 
 const keys = geminiKeys();
 const routes = generationRoutes();
@@ -34,6 +34,7 @@ app.get("/api/health", (_req, res) => {
   res.set("Cache-Control", "no-store").json({
     ready: routes.length > 0, generationRoutes: routes.length, preview,
     vectorIndex: retrieval.indexed(), sections: retrieval.count, vectors: retrieval.vectorCount(),
+    geminiVectorIndex: retrieval.neuralIndexed(),
   });
 });
 app.use("/api/chat", rateLimit({
@@ -109,7 +110,7 @@ app.post("/api/chat", async (req, res) => {
     }
     const previous = priorQuestions.length ? { question: priorQuestions.join("\n"), answer: priorAnswer } : undefined;
     const directAnswer = quickCourtesyReply(chat.message) ?? publishedRosterAnswer(chat.message, today) ??
-      publishedCompetitionAnswer(chat.message, previous);
+      publishedCompetitionAnswer(chat.message, previous) ?? publishedEventOverview(chat.message);
     if (directAnswer) {
       startStream();
       await send({ type: "delta", text: directAnswer });
@@ -205,7 +206,7 @@ app.use((error: { status?: number }, _req: express.Request, res: Response, next:
 const port = Number(process.env.PORT || 3000);
 const host = process.env.HOST || "127.0.0.1";
 const server = app.listen(port, host, () => console.log("E-Cell chat listening on http://" + host + ":" + port));
-if (process.env.ECELL_AUTO_INDEX === "1" && keys.length && !retrieval.indexed()) {
+if (process.env.ECELL_AUTO_INDEX === "1" && keys.length && !retrieval.neuralIndexed()) {
   void (async () => {
     for (const wait of [0, 5000, 15_000, 45_000]) {
       if (wait) await delay(wait, undefined, { ref: false });
@@ -214,7 +215,7 @@ if (process.env.ECELL_AUTO_INDEX === "1" && keys.length && !retrieval.indexed())
         console.log("Vector index ready with " + count + " passages.");
         return;
       } catch (error) {
-        console.warn("Vector index unavailable. Chat will use keyword retrieval.", {
+        console.warn("Gemini embeddings unavailable. Chat will use local vectors and keyword retrieval.", {
           providerStatus: error instanceof ProviderError ? error.status : undefined,
           errorType: error instanceof Error ? error.name : "Unknown",
         });

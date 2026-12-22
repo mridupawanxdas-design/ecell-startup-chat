@@ -85,6 +85,18 @@ Verified: 2026-12-22
 
 Use the Ministry of Corporate Affairs MCA portal and its SPICe+ service. Part A requests the company name and may be filed before Part B or together with it. Use Part B for incorporation and integrated applications. Prepare proposed name and business objects, director and subscriber identity/address evidence, address proof for the registered office and owner NOC where required, declarations and digital signatures where applicable. File linked forms as applicable, including electronic memorandum (INC‑33), articles (INC‑34), and AGILE‑PRO‑S. The process integrates company incorporation, PAN and TAN, with other services depending on applicability. Save the certificate of incorporation and Corporate Identification Number (CIN). Stamp duty, filing costs and linked registrations depend on the case. Check the MCA instructions when preparing the actual filing.
 
+## Startup registration in India — end-to-end filing checklist and next steps
+Source: https://www.startupindia.gov.in/content/sih/en/startupgov/startup_recognition_page.html
+Verified: 2026-12-22
+
+1. Choose the entity with the founders. A private limited company and an LLP have different ownership, governance and financing implications; check other eligible structures if relevant.
+2. Decide the proposed name, business activity, who will be directors or designated partners, and a registered office. Prepare identity, address and office documentation and applicable digital signatures.
+3. File for formation. Use MCA SPICe+ for a company or FiLLiP for an LLP. Other entity types follow their own registrar's process. After approval, keep the formation certificate and CIN or LLPIN. For an LLP, execute the agreement and file Form 3 as applicable.
+4. After formation, set up taxes, banking, books and applicable filings. Check GST, state or sector approvals and licence requirements for what you sell and where you operate. NSWS Know Your Approvals helps identify relevant approvals.
+5. If eligible and you want Startup India recognition, apply separately to DPIIT through NSWS. You'll need details of the entity and an explanation of its innovation along with the formation documentation. Recognition is not a substitute for incorporation or for operating licences.
+
+When the entity choice is already made but filing hasn't started, the immediate next step is to prepare the name, founder and office documents for the appropriate form. If already incorporated, move to the relevant registrations and operating setup, with DPIIT recognition as a separate application.
+
 ## LLP incorporation with MCA FiLLiP
 Source: https://www.mca.gov.in/content/dam/mca-aem-forms/instructionkits/Instruction%20Kit_Form%20FiLLiP.pdf
 Verified: 2026-12-22
