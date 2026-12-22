@@ -21,6 +21,9 @@ test("handles casual replies with no references while factual questions still re
   assert.deepEqual(parseGroundedDraft(JSON.stringify({
     status: "answer", language: "en", answer: "Registration is open.", evidence: [],
   }), []), { language: "en" });
+  for (const answer of ["We’ll let you know when it opens.", "Jaise hi update aayega, hum bata denge!"]) {
+    assert.deepEqual(parseGroundedDraft(JSON.stringify({ status: "casual", language: "hinglish", answer }), []), { language: "hinglish" });
+  }
 });
 
 test("accepts a verbatim evidence quote and keeps numbered citations out of the reply", () => {
