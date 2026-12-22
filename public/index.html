@@ -20,16 +20,6 @@
         <span><strong>E-Cell</strong><small>NIT Silchar</small></span>
       </a>
       <button id="new-chat" class="new-chat" type="button"><span aria-hidden="true">＋</span> New chat</button>
-      <nav class="side-topics" aria-label="Topics">
-        <p class="eyebrow">Explore topics</p>
-        <button type="button" data-question="How do I register a startup in India, step by step?"><span aria-hidden="true" class="topic-icon">▤</span> Startup registration</button>
-        <button type="button" data-question="What government funding options fit a student startup in Assam?"><span aria-hidden="true" class="topic-icon">↗</span> Funding &amp; schemes</button>
-        <button type="button" data-question="Who are the current heads of E-Cell NIT Silchar?"><span aria-hidden="true" class="topic-icon">◎</span> E-Cell team</button>
-      </nav>
-      <div class="side-footer">
-        <a href="https://www.ecellnits.org/" target="_blank" rel="noopener noreferrer"><span>E-Cell website</span><span aria-hidden="true">↗</span></a>
-        <a href="https://www.startupindia.gov.in/" target="_blank" rel="noopener noreferrer"><span>Startup India</span><span aria-hidden="true">↗</span></a>
-      </div>
     </aside>
 
     <main class="chat">
@@ -71,13 +61,19 @@
                 <span class="suggestion-icon" aria-hidden="true">↗</span>
                 <span>Funding in Assam<small>See what could fit your stage</small></span><span class="suggestion-arrow" aria-hidden="true">↗</span>
               </button>
-              <button type="button" data-question="Who are the current E-Cell heads, and how do I contact the team?">
+              <button type="button" data-question="Who are the current heads of E-Cell NIT Silchar?">
                 <span class="suggestion-icon" aria-hidden="true">◎</span>
                 <span>Meet the E-Cell heads<small>Find the 2026–27 roster</small></span><span class="suggestion-arrow" aria-hidden="true">↗</span>
               </button>
             </div>
           </section>
           <div id="messages" role="log" aria-label="Conversation" aria-live="off"></div>
+          <nav id="followup-topics" class="followup-topics" aria-label="Explore topics" hidden>
+            <span>Explore</span>
+            <button type="button" data-question="What’s the first step to register a startup in India?">Registration</button>
+            <button type="button" data-question="What funding options could suit an early-stage startup in Assam?">Funding</button>
+            <button type="button" data-question="Who are the current heads of E-Cell NIT Silchar?">E-Cell team</button>
+          </nav>
         </div>
       </div>
 
@@ -89,7 +85,7 @@
             <textarea id="question" dir="auto" rows="1" maxlength="2000" placeholder="Ask me anything…"></textarea>
             <button id="send" type="submit"><span id="send-label">Send</span><span id="send-icon" aria-hidden="true">↑</span></button>
           </form>
-          <p class="composer-note">Ask in any language. Check official sources before filing or applying.</p>
+          <p class="composer-note">Ask in any language.</p>
         </div>
       </div>
     </main>

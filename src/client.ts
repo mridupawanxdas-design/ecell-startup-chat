@@ -14,6 +14,7 @@ const key = "ecell-startup-chat-v1";
 const scrollArea = document.querySelector<HTMLElement>("#chat-scroll")!;
 const messagesEl = document.querySelector<HTMLElement>("#messages")!;
 const welcome = document.querySelector<HTMLElement>("#welcome")!;
+const topics = document.querySelector<HTMLElement>("#followup-topics")!;
 const composer = document.querySelector<HTMLFormElement>("#composer")!;
 const question = document.querySelector<HTMLTextAreaElement>("#question")!;
 const send = document.querySelector<HTMLButtonElement>("#send")!;
@@ -46,6 +47,11 @@ function safeSources(raw: unknown): Source[] {
 
 function renderSources(row: HTMLElement, sources: Source[]) {
   if (!sources.length) return;
+  const disclosure = document.createElement("details");
+  disclosure.className = "source-disclosure";
+  const label = document.createElement("summary");
+  label.textContent = sources.length === 1 ? "Source" : "Sources";
+  disclosure.append(label);
   const group = document.createElement("div");
   group.className = "message-sources";
   group.setAttribute("aria-label", "Sources");
@@ -58,7 +64,8 @@ function renderSources(row: HTMLElement, sources: Source[]) {
     link.textContent = "[" + number + "] " + title;
     group.append(link);
   }
-  row.append(group);
+  disclosure.append(group);
+  row.append(disclosure);
 }
 
 function appendMessage(message: ChatMessage) {
@@ -68,8 +75,19 @@ function appendMessage(message: ChatMessage) {
   const body = document.createElement("div");
   body.className = "message-body";
   body.dir = "auto";
-  if (message.role === "assistant") body.innerHTML = markdown.render(message.content);
-  else body.textContent = message.content;
+  if (message.role === "assistant") {
+    const author = document.createElement("div");
+    author.className = "assistant-author";
+    const mark = document.createElement("span");
+    mark.className = "assistant-mark";
+    mark.setAttribute("aria-hidden", "true");
+    author.append(mark, "E-Cell");
+    author.setAttribute("aria-hidden", "true");
+    row.append(author);
+    body.innerHTML = markdown.render(message.content);
+  } else {
+    body.textContent = message.content;
+  }
   row.append(body);
   renderSources(row, message.sources ?? []);
   messagesEl.append(row);
@@ -107,6 +125,7 @@ function restore() {
     messages = restored;
     for (const message of messages) appendMessage(message);
     welcome.hidden = messages.length > 0;
+    topics.hidden = messages.length === 0;
     scrollArea.scrollTop = scrollArea.scrollHeight;
   } catch {
     // A stale or unavailable browser storage entry can be ignored.
@@ -157,9 +176,10 @@ async function reply(attempt: NonNullable<typeof lastAttempt>) {
   active = controller;
   updateComposer();
   retry.hidden = true;
+  topics.hidden = true;
   notice.textContent = "";
   const pending = appendMessage({ role: "assistant", content: "" });
-  pending.body.classList.add("streaming");
+  pending.row.dataset.live = "true";
   const indicator = document.createElement("span");
   indicator.className = "typing-dots";
   indicator.setAttribute("role", "status");
@@ -172,9 +192,16 @@ async function reply(attempt: NonNullable<typeof lastAttempt>) {
   pending.body.append(indicator);
   scrollArea.scrollTop = scrollArea.scrollHeight;
   let text = "";
-  let frame = 0;
+  let paintTimer: ReturnType<typeof setTimeout> | undefined;
   let sources: Source[] = [];
   let finished = false;
+  function paint() {
+    paintTimer = undefined;
+    if (active !== controller) return;
+    const follow = shouldFollow();
+    pending.body.innerHTML = markdown.render(text);
+    if (follow) scrollArea.scrollTop = scrollArea.scrollHeight;
+  }
   try {
     const history = messages.slice(-10).map((message) => ({ role: message.role, content: message.content.slice(0, 9000) }));
     const response = await fetch("/api/chat", {
@@ -196,22 +223,18 @@ async function reply(attempt: NonNullable<typeof lastAttempt>) {
         break;
       }
       if (event.type !== "delta") continue;
+      const first = !text;
       text += event.text;
-      if (!frame) frame = requestAnimationFrame(() => {
-        frame = 0;
-        if (active !== controller) return;
-        const follow = shouldFollow();
-        pending.body.textContent = text;
-        if (follow) scrollArea.scrollTop = scrollArea.scrollHeight;
-      });
+      if (first) paint();
+      else paintTimer ??= setTimeout(paint, 45);
     }
     if (active !== controller) return;
     controller.signal.throwIfAborted();
     if (!finished || !text.trim()) throw new Error("The reply was interrupted. Try again.");
     const follow = shouldFollow();
-    pending.body.classList.remove("streaming");
     pending.body.innerHTML = markdown.render(text);
     renderSources(pending.row, sources);
+    topics.hidden = false;
     if (follow) scrollArea.scrollTop = scrollArea.scrollHeight;
     messages.push({ role: "user", content: attempt.text }, { role: "assistant", content: text, sources });
     if (messages.length > 40) messages = messages.slice(-40);
@@ -222,8 +245,7 @@ async function reply(attempt: NonNullable<typeof lastAttempt>) {
     if (active !== controller) return;
     if (!text.trim()) pending.row.remove();
     else {
-      pending.body.classList.remove("streaming");
-      pending.body.textContent = text;
+      pending.body.innerHTML = markdown.render(text);
       pending.row.dataset.incomplete = "true";
     }
     notice.textContent = controller.signal.aborted ? "Reply stopped." :
@@ -231,7 +253,7 @@ async function reply(attempt: NonNullable<typeof lastAttempt>) {
         error instanceof Error ? error.message : "I couldn’t finish that reply.");
     retry.hidden = false;
   } finally {
-    if (frame) cancelAnimationFrame(frame);
+    if (paintTimer !== undefined) clearTimeout(paintTimer);
     if (active === controller) {
       active = undefined;
       updateComposer();
@@ -280,6 +302,7 @@ document.querySelector("#new-chat")!.addEventListener("click", () => {
   messages = [];
   messagesEl.replaceChildren();
   welcome.hidden = false;
+  topics.hidden = true;
   question.value = "";
   notice.textContent = "";
   retry.hidden = true;

@@ -1,18 +1,20 @@
 {
   "name": "ecell-startup-chat",
   "version": "0.1.0",
-  "description": "English and Hinglish startup chat for E-Cell NIT Silchar",
+  "description": "Multilingual startup chat for E-Cell NIT Silchar",
   "scripts": {
     "build": "tsc && node scripts/build-ui.mjs",
     "start": "node --env-file-if-exists=.env dist/server.js",
     "index": "node --env-file-if-exists=.env dist/index-knowledge.js",
     "check": "tsc --noEmit",
+    "verify:failover": "node --env-file-if-exists=.env dist/verify-failover.js",
     "test": "npm run build && node --test test/core.test.mjs"
   },
   "type": "module",
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
+    "@fontsource-variable/montserrat": "^5.3.1",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.6",
     "helmet": "^9.0.0",

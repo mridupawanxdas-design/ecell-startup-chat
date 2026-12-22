@@ -91,7 +91,9 @@ app.post("/api/chat", async (req, res) => {
   }
 
   try {
-    const previous = chat.history.at(-2)?.parts[0]?.text;
+    const priorQuestion = chat.history.at(-2)?.parts[0]?.text;
+    const priorAnswer = chat.history.at(-1)?.parts[0]?.text;
+    const previous = priorQuestion && priorAnswer ? { question: priorQuestion, answer: priorAnswer } : undefined;
     const sources = await retrieval.search(chat.message, previous, signal);
     if (preview) {
       startStream();
