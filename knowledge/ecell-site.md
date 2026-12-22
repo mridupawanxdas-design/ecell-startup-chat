@@ -182,6 +182,8 @@ Verified: 2026-12-22
 
 For the EIC 2026 Deal Room signup, the event page showed participants a branch selector followed by a Register Now button. Each branch could send one team of four, and mobile phones were not allowed during the activity. The event was tentatively scheduled for 21 March 2026 at 5:00 PM at the Startup Centre. The archived controls do not verify current signup. The event page uses a placeholder for the sprint duration, so its duration is unconfirmed.
 
+Team and phone rules for The Deal Room (EIC 2026): one team of four per branch; phones prohibited during the activity.
+
 ## AdoShuffle brand challenge — EIC 2026
 Source: https://www.ecellnits.org/EIC-2026/adoshuffle
 Verified: 2026-12-22

@@ -7,7 +7,7 @@ import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import { ProviderError, complete, geminiKeys, generationRoutes, type GContent } from "./llm.js";
 import { isUnconfirmedReply, parseGroundedDraft, quickCourtesyReply, unconfirmedReply, verifiedReply, VERIFY_SYSTEM, withoutCitationMarkers } from "./grounding.js";
-import { buildIndex, createRetriever, publishedCompetitionAnswer, publishedEventOverview, publishedRosterAnswer } from "./retrieval.js";
+import { buildIndex, createRetriever, publishedCompetitionAnswer, publishedEventOverview, publishedRegistrationNextStep, publishedRosterAnswer, publishedTeamDeviceAnswer } from "./retrieval.js";
 
 const keys = geminiKeys();
 const routes = generationRoutes();
@@ -110,7 +110,8 @@ app.post("/api/chat", async (req, res) => {
     }
     const previous = priorQuestions.length ? { question: priorQuestions.join("\n"), answer: priorAnswer } : undefined;
     const directAnswer = quickCourtesyReply(chat.message) ?? publishedRosterAnswer(chat.message, today) ??
-      publishedCompetitionAnswer(chat.message, previous) ?? publishedEventOverview(chat.message);
+      publishedCompetitionAnswer(chat.message, previous) ?? publishedEventOverview(chat.message) ??
+      publishedRegistrationNextStep(chat.message, previous) ?? publishedTeamDeviceAnswer(chat.message, previous);
     if (directAnswer) {
       startStream();
       await send({ type: "delta", text: directAnswer });

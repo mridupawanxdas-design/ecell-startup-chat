@@ -183,12 +183,21 @@ test("stores vectors in SQLite and retrieves both Hinglish and named campus topi
     });
     return Response.json({ embeddings });
   });
-  const { buildIndex, createRetriever, localEmbedding, overlappingPassages, publishedCompetitionAnswer, publishedEventOverview, publishedRosterAnswer } = await import("../dist/retrieval.js");
+  const { buildIndex, createRetriever, localEmbedding, overlappingPassages, publishedCompetitionAnswer, publishedEventOverview, publishedRegistrationNextStep, publishedRosterAnswer, publishedTeamDeviceAnswer } = await import("../dist/retrieval.js");
   for (const question of ["events hosted in a year", "kya kya events hote hain", "What events does E-Cell organize?"]) {
     assert.match(publishedEventOverview(question), /EnGenius[\s\S]*Empresario[\s\S]*EIC[\s\S]*Eminence[\s\S]*Srijan/);
   }
   assert.equal(publishedEventOverview("What events will be hosted in 2027?"), undefined);
   assert.equal(publishedEventOverview("What events were held in 2024?"), undefined);
+  assert.match(publishedRegistrationNextStep("then", {
+    question: "What’s the all step to register a startup in India?",
+    answer: "Start by choosing the company or LLP structure.",
+  }), /next step.*documents.*SPICe\+.*FiLLiP/i);
+  assert.equal(publishedRegistrationNextStep("then", { question: "Which Assam grant supports an incorporated startup?", answer: "Look at MASI." }), undefined);
+  assert.match(publishedRegistrationNextStep("Company incorporate ho gayi aur CIN mil gaya. Ab kya karun?"), /banking.*GST.*DPIIT/);
+  const dealRoom = { question: "The Deal Room EIC 2026 mein kaise register karte the?", answer: "Select your branch first." };
+  assert.match(publishedTeamDeviceAnswer("Achha, usme team mein kitne log the aur phone use allowed tha kya?", dealRoom), /The Deal Room.*four.*phones allowed nahi/);
+  assert.equal(publishedTeamDeviceAnswer("The Deal Room 2027 team size aur phone use?", dealRoom), undefined);
   assert.equal(localEmbedding("and the"), undefined);
   assert.ok(localEmbedding("business hackathon").some((value) => value !== 0));
   const events = {
@@ -207,6 +216,8 @@ test("stores vectors in SQLite and retrieves both Hinglish and named campus topi
   assert.equal(publishedCompetitionAnswer("Which competitions are in Srijan 2027?", events), undefined);
   assert.equal(publishedCompetitionAnswer("Why should a Business Hackathon use judges etc?", events), undefined);
   assert.equal(publishedCompetitionAnswer("What competitions happen next year?", events), undefined);
+  assert.equal(publishedCompetitionAnswer("What competitions will there be?", events), undefined);
+  assert.match(publishedCompetitionAnswer("what competitions are there?"), /Business Hackathon/);
   const longNote = "0123456789 ".repeat(120);
   const passages = overlappingPassages(longNote);
   assert.deepEqual(overlappingPassages("A short note."), ["A short note."]);

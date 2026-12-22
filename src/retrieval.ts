@@ -34,11 +34,15 @@ const competitionLineups = chunks.flatMap((chunk) => {
 });
 const eventOverview = chunks.find(({ title }) => title === "E-Cell initiatives and event families");
 const registrationGuide = chunks.find(({ title }) => title.startsWith("Startup registration in India — end-to-end"));
+const publishedTeamDeviceRules = chunks.flatMap(({ text }) => {
+  const record = text.match(/^Team and phone rules for (.+) \((20\d\d|[^)]+ 20\d\d)\): one team of (\w+) per branch; phones prohibited during the activity\.$/m);
+  return record ? [{ name: record[1], edition: record[2], size: record[3] }] : [];
+});
 const progression = /^(?:and\s+)?(?:then(?: what)?|next(?: steps?)?|what now|what's next|and after that|aur|fir|phir|uske baad(?: kya)?|iske baad(?: kya)?|ab kya)(?:\s*[?!.…]+)?$/i;
 const incorporationTopic = /\b(?:incorporat\w*|spic[e]?\+?|fillip|llp|private limited|(?:register|registration).{0,28}(?:startup|company)|startup.{0,28}(?:register|registration))\b/i;
 const broadEvents = /\b(events?|programmes?|initiatives?)\b/i;
 const listing = /\b(competitions?|contests?|challenges?|spardha)\b/i;
-const specificDetail = /\b(20\d{2}|\d+\.\d+|current|upcoming|next|latest|this year|is saal|iss saal|abhi|naya|registration|register|signup|join|apply|deadline|fees?|free|cost|eligib\w*|only|who can|team size|winners?|rules?|dates?|when|kab|format|venue|kahan|where)\b/i;
+const specificDetail = /\b(20\d{2}|\d+\.\d+|current|upcoming|next|latest|now|will|going to|this year|is saal|iss saal|abhi|naya|registration|register|signup|join|apply|deadline|fees?|free|cost|eligib\w*|only|who can|team size|winners?|rules?|dates?|when|kab|format|venue|kahan|where)\b/i;
 
 function matchesProgram(text: string, label: string) {
   const name = label.split(/[ (]/, 1)[0].toLowerCase();
@@ -57,6 +61,43 @@ export function publishedEventOverview(question: string) {
   const heading = hinglish ? "E-Cell NIT Silchar mein saal bhar ye main events hote hain:" :
     "E-Cell NIT Silchar’s main event programmes across the year:";
   return heading + "\n\n" + facts.join("\n");
+}
+
+export function publishedRegistrationNextStep(question: string, previous?: PreviousTurn) {
+  if (!registrationGuide) return;
+  const finished = /\b(?:already incorporated|incorporate ho gayi|cin mil gaya|received (?:my|our|the) cin)\b/i;
+  const requestAfterFormation = finished.test(question) && /\b(ab kya|what next|next steps?|what (?:should|do) i do)\b/i.test(question);
+  const lastTopic = requestAfterFormation ? question : previous?.question.split("\n", 1)[0] ?? "";
+  if (!requestAfterFormation && !progression.test(question.trim())) return;
+  const india = /\b(india|mca|dpiit|nsws|fillip|spice|cin)\b/i;
+  if ((!requestAfterFormation && !incorporationTopic.test(lastTopic)) || !india.test(`${lastTopic} ${previous?.answer ?? ""}`) ||
+      /\b(funding|grants?|loan|subsidy|tax exemption|fees?|penalt\w*|events?|e[ -]?cell)\b/i.test(lastTopic)) return;
+  const hinglish = /\b(aur|fir|phir|uske|iske|ab|kaise|mein|hain)\b/i.test(`${question} ${lastTopic}`);
+  if (finished.test(lastTopic)) {
+    return hinglish
+      ? "Ab business banking aur books set up karo, phir apni activity aur state ke hisaab se GST ya licences check karo. Eligible ho toh Startup India ke liye DPIIT recognition alag se NSWS par apply kar sakte ho."
+      : "Next, set up banking and bookkeeping, and check the GST or licence requirements for your business and state. If eligible, you can separately apply for DPIIT recognition through NSWS.";
+  }
+  return hinglish
+    ? "Entity decide ho gayi hai toh next step proposed name, founders ke ID/address proofs aur registered office ke documents ready karna hai. Company ke liye MCA par SPICe+, LLP ke liye FiLLiP file karo. Agar already incorporate ho chuke ho, toh applicable approvals aur optional DPIIT recognition check karo."
+    : "If you’ve chosen the entity, the next step is to prepare the proposed name, the founders’ ID and address proofs, and registered-office documents. Then file **SPICe+** for a company or **FiLLiP** for an LLP on MCA. If you’ve already incorporated, move on to applicable approvals and optional DPIIT recognition.";
+}
+
+export function publishedTeamDeviceAnswer(question: string, previous?: PreviousTurn) {
+  if (!/\b(team size|team mein kitne|team me kitne|how many (?:people|members|participants))\b/i.test(question) ||
+      !/\b(phones?|mobiles?)\b/i.test(question) || /\b(upcoming|next|open|current|registration|register|fees?|deadline|venue|when|kab)\b/i.test(question)) return;
+  const explicitTitle = exactTitleMatches(question).length > 0;
+  const context = explicitTitle ? question : `${question} ${previous?.question ?? ""} ${previous?.answer ?? ""}`;
+  const years = nameTokens(context).filter((token) => /^20\d\d$/.test(token));
+  const subject = ` ${nameTokens(context).join(" ")} `;
+  const matches = publishedTeamDeviceRules.filter(({ name, edition }) =>
+    subject.includes(` ${nameTokens(name).join(" ")} `) && (!years.length || years.every((year) => edition.includes(year))));
+  if (matches.length !== 1) return;
+  const { name, edition, size } = matches[0];
+  if (/\b(usme|isme|mein|kitne|tha|kya)\b/i.test(question)) {
+    return `**${name} (${edition})** mein har branch se ${size} members ki ek team allowed thi. Activity ke dauran phones allowed nahi the.`;
+  }
+  return `For **${name} (${edition})**, each branch could send one team of ${size}. Mobile phones weren’t allowed during the activity.`;
 }
 
 export function publishedCompetitionAnswer(question: string, previous?: PreviousTurn) {
@@ -82,7 +123,8 @@ export function publishedCompetitionAnswer(question: string, previous?: Previous
   if (!/\b(what|which|names?|list|kaun|kya|jo jo|hote|hota|naam|batao)\b/i.test(question) && question.length > 25) return;
   const context = `${previous?.question ?? ""} ${previous?.answer ?? ""}`;
   const lineups = named.length ? named : competitionLineups.filter(({ label }) => matchesProgram(context, label));
-  const allPrograms = /\b(e[ -]?cell|nits|nit silchar)\b/i.test(question);
+  const allPrograms = /\b(e[ -]?cell|nits|nit silchar)\b/i.test(question) ||
+    /^(?:what|which|list|kya kya|kaun se|kaun kaun se)\s+(?:the\s+)?(?:competitions?|contests?)(?:\s+(?:are there|were there|hote hain|hai))?[?.!\s]*$/i.test(question.trim());
   const results = lineups.length ? lineups : allPrograms ? competitionLineups : [];
   if (!results.length) return;
   const rows = results.map(({ label, names }) => `- **${label}** — ${names.join(", ")}`);
