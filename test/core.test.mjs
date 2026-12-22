@@ -34,6 +34,11 @@ test("accepts a verbatim evidence quote and keeps numbered citations out of the 
     evidence: [{ note: 1, quote: "17 January 2026 at New Gallery" }],
   };
   assert.equal(parseGroundedDraft(JSON.stringify(draft), notes).answer, "Bid-Wise New Gallery mein listed tha.");
+  const withInvalidQuote = parseGroundedDraft(JSON.stringify({
+    ...draft, evidence: [...draft.evidence, { note: 2, quote: "Unsupported made-up deadline" }],
+  }), notes);
+  assert.equal(withInvalidQuote.evidence.length, 1);
+  assert.equal(withInvalidQuote.evidence[0].text, notes[0].text);
   const partial = parseGroundedDraft(JSON.stringify({
     ...draft, status: "partial", answer: "2026 mein New Gallery listed thi. Next edition confirm nahi hai.",
   }), notes);
@@ -178,7 +183,13 @@ test("stores vectors in SQLite and retrieves both Hinglish and named campus topi
     });
     return Response.json({ embeddings });
   });
-  const { buildIndex, createRetriever, publishedRosterAnswer } = await import("../dist/retrieval.js");
+  const { buildIndex, createRetriever, overlappingPassages, publishedRosterAnswer } = await import("../dist/retrieval.js");
+  const longNote = "0123456789 ".repeat(120);
+  const passages = overlappingPassages(longNote);
+  assert.deepEqual(overlappingPassages("A short note."), ["A short note."]);
+  assert.ok(passages.every((passage) => passage.length <= 550));
+  assert.equal(passages[0].slice(-120), passages[1].slice(0, 120));
+  assert.equal(passages[0] + passages.slice(1).map((passage) => passage.slice(120)).join(""), longNote);
   const rosterQuestion = "Who are the current heads of E-Cell NIT Silchar?";
   const roster = publishedRosterAnswer(rosterQuestion, "2026-12-22");
   assert.match(roster, /Shreya Agarwala/);
@@ -187,11 +198,12 @@ test("stores vectors in SQLite and retrieves both Hinglish and named campus topi
   assert.doesNotMatch(roster, /Dev Mehrotra/);
   assert.equal(publishedRosterAnswer(rosterQuestion, "2027-09-01"), undefined);
   assert.equal(publishedRosterAnswer("Who headed E-Cell NIT Silchar in 2024?", "2026-12-22"), undefined);
-  assert.ok(await buildIndex() >= 20);
+  const vectorCount = await buildIndex();
   const retriever = createRetriever(["test-key"]);
   try {
     assert.equal(retriever.indexed(), true);
-    assert.equal(retriever.vectorCount(), retriever.count);
+    assert.ok(vectorCount > retriever.count);
+    assert.equal(retriever.vectorCount(), vectorCount);
     const signal = new AbortController().signal;
     const funding = await retriever.search("Assam startup MASI funding kaise milegi?", undefined, signal);
     assert.ok(funding.some(({ title }) => title.includes("MASI")));
@@ -210,6 +222,13 @@ test("stores vectors in SQLite and retrieves both Hinglish and named campus topi
     assert.match(event[0].text, /12 January 2026/);
     const hackathon = await retriever.search("business hackathon mei register karna hain", undefined, signal);
     assert.ok(hackathon.slice(0, 3).some(({ text }) => /registration deadline of 10 January 2026/.test(text)));
+    const eventFollowUp = await retriever.search("Aur round ka format kya tha?", {
+      question: "Empresario Business Hackathon 2026 ka registration deadline kya tha?",
+      answer: "Deadline 10 January 2026 thi.",
+    }, signal);
+    assert.match(eventFollowUp[0].title, /Business Hackathon/);
+    const assamOptions = await retriever.search("What funding options could suit an early-stage startup in Assam?", undefined, signal);
+    assert.ok(assamOptions.slice(0, 5).some(({ title, text }) => title.includes("Idea2POC") && text.includes("₹25 lakh")));
   } finally {
     retriever.close();
   }

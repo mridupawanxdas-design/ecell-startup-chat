@@ -13,7 +13,7 @@ const directory = resolve(process.env.DATA_DIR || "data");
 const model = process.env.GEMINI_EMBEDDING_MODEL || DEFAULT_EMBEDDING;
 const memory = readdirSync("knowledge").filter((file) => file.endsWith(".md")).sort()
   .map((file) => readFileSync(resolve("knowledge", file), "utf8").replace(/\r\n/g, "\n"));
-const revision = createHash("sha256").update(JSON.stringify(memory)).update(model).update("schema-2").digest("hex");
+const revision = createHash("sha256").update(JSON.stringify(memory)).update(model).update("schema-3").digest("hex");
 const chunks: Chunk[] = memory.flatMap((file) => file.split(/^## /m).slice(1)).map((section, index) => {
   const [title, sourceLine, dateLine, ...paragraphs] = section.trim().split("\n");
   const source = sourceLine?.match(/^Source: (https:\/\/\S+)$/)?.[1];
@@ -25,6 +25,27 @@ const chunks: Chunk[] = memory.flatMap((file) => file.split(/^## /m).slice(1)).m
   return { id: index + 1, title, source, verified, text };
 });
 if (!chunks.length) throw new Error("No source sections were found.");
+
+export function overlappingPassages(text: string) {
+  const maxLength = 550;
+  const overlap = 120;
+  const passages: string[] = [];
+  for (let start = 0; start < text.length;) {
+    let end = Math.min(start + maxLength, text.length);
+    if (end < text.length) {
+      // Stay close to the requested size while avoiding a split inside a word.
+      const boundary = text.slice(end - 60, end).search(/\s\S*$/u);
+      if (boundary >= 0) end += boundary - 59;
+    }
+    passages.push(text.slice(start, end));
+    if (end === text.length) break;
+    start = end - overlap;
+  }
+  return passages;
+}
+
+const passages = chunks.flatMap(({ id, title, text }) =>
+  overlappingPassages(text).map((passage) => ({ id, title, text: passage })));
 
 // Only these published tables define the current student leadership roster.
 const roster = chunks.filter(({ source, title }) => source === "https://www.ecellnits.org/team" &&
@@ -81,16 +102,16 @@ export async function buildIndex() {
   if (!keys.length) throw new Error("Set GEMINI_API_KEY_1 before indexing the knowledge base.");
   const db = openIndex();
   try {
-    if (revisionOf(db, "vectors") === revision) return chunks.length;
+    if (revisionOf(db, "vectors") === revision) return passages.length;
     const embeddings: Float32Array[] = [];
-    for (let start = 0; start < chunks.length; start += 16) {
-      embeddings.push(...await embed(keys, model, chunks.slice(start, start + 16), "RETRIEVAL_DOCUMENT"));
+    for (let start = 0; start < passages.length; start += 16) {
+      embeddings.push(...await embed(keys, model, passages.slice(start, start + 16), "RETRIEVAL_DOCUMENT"));
     }
     replaceIndex(db, "vectors", () => {
       const insert = db.prepare("INSERT INTO vectors(rowid, embedding) VALUES (?, ?)");
-      for (const [index, chunk] of chunks.entries()) insert.run(BigInt(chunk.id), embeddings[index]);
+      for (const [index, vector] of embeddings.entries()) insert.run(BigInt(index + 1), vector);
     });
-    return chunks.length;
+    return passages.length;
   } finally {
     db.close();
   }
@@ -173,7 +194,7 @@ export function createRetriever(keys: string[]) {
     });
   }
   const lexical = db.prepare("SELECT rowid AS id FROM lexical WHERE lexical MATCH ? ORDER BY bm25(lexical, 5.0, 1.0) LIMIT 24");
-  const semantic = db.prepare("SELECT rowid AS id, distance FROM vectors WHERE embedding MATCH ? AND k = 24 ORDER BY distance");
+  const semantic = db.prepare("SELECT rowid AS id, distance FROM vectors WHERE embedding MATCH ? AND k = 40 ORDER BY distance");
   const countVectors = db.prepare("SELECT COUNT(*) AS value FROM vectors");
   const cache = new Map<string, { value: Float32Array; expires: number }>();
   const indexed = () => revisionOf(db, "vectors") === revision;
@@ -183,8 +204,9 @@ export function createRetriever(keys: string[]) {
     vectorCount: () => indexed() ? Number(countVectors.get()?.value ?? 0) : 0,
     close: () => db.close(),
     async search(question: string, previous: PreviousTurn | undefined, signal: AbortSignal, broader = false) {
-      const followUp = question.length < 34 ||
-        /\b(it|that one|these|those|this one|next step|uske|iska|iske|uska|usi|ussi|us route|uss route|aur kya)\b/i.test(question);
+      const titleMatches = exactTitleMatches(question);
+      const followUp = !titleMatches.length && (question.length < 34 ||
+        /\b(it|that one|these|those|this one|next step|uske|iska|iske|uska|usi|ussi|us route|uss route|aur kya)\b/i.test(question));
       const context = previous && followUp
         ? question + "\nPrevious question: " + previous.question.slice(0, 250) +
           "\nPrevious answer: " + previous.answer.slice(0, 400)
@@ -193,7 +215,7 @@ export function createRetriever(keys: string[]) {
       const prior = previous && followUp ? lexicalQuery(previous.answer.slice(0, 400)) : "";
       const keywords = query ? lexical.all(query) as unknown as Hit[] : [];
       const previousTopic = prior ? (lexical.all(prior) as unknown as Hit[]).slice(0, 3) : [];
-      const titleMatches = exactTitleMatches(question);
+      const previousTitles = previous && followUp ? exactTitleMatches(previous.question) : [];
       let meanings: Hit[] = [];
       if (indexed() && keys.length) {
         try {
@@ -211,14 +233,20 @@ export function createRetriever(keys: string[]) {
           }
           const matches = semantic.all(vector) as unknown as Hit[];
           // Omit very weak results, especially on general questions.
-          meanings = matches.filter(({ distance }) => (distance ?? 1) < 0.65);
+          const parents = new Set<number>();
+          for (const { id, distance } of matches) {
+            const parent = passages[id - 1]?.id;
+            if (parent === undefined || parents.has(parent) || (distance ?? 1) >= 0.65) continue;
+            parents.add(parent);
+            meanings.push({ id: parent });
+          }
         } catch {
           signal.throwIfAborted();
           // Still serve the curated index during embedding API incidents.
         }
       }
       const scores = new Map<number, number>();
-      for (const [hits, weight] of [[keywords, 1.2], [meanings, 1.05], [previousTopic, 0.9], [titleMatches, 1.35]] as const) {
+      for (const [hits, weight] of [[keywords, 1.2], [meanings, 1.05], [previousTopic, 0.9], [previousTitles, 1.1], [titleMatches, 1.35]] as const) {
         hits.forEach(({ id }, index) => scores.set(id, (scores.get(id) ?? 0) + weight / (20 + index + 1)));
       }
       const limit = !broader && titleMatches.length && titleMatches.length < 4 ? 5 : 10;

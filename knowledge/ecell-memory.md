@@ -139,6 +139,12 @@ Verified: 2026-12-22
 
 The Department of Science and Technology's PRAYAS 2.0 programme helps innovators turn technical ideas into functional prototypes with financial support, mentoring and infrastructure. It operates through PRAYAS centres and advanced centres. Review the posted guidelines for applicant and prototype eligibility, particularly when the project is purely software or already commercialised. Applicant intake and support amounts depend on the centre and call. Look for an active call at the programme page or implementing centre.
 
+## NIDHI PRAYAS 2.0 — hardware prototype support before incorporation
+Source: https://cdnbbsr.s3waas.gov.in/s312b1e42dc0746f22cf361267de07073f/uploads/2026/05/20260520803129779.pdf#page=10
+Verified: 2026-12-22
+
+The NIDHI PRAYAS 2.0 guidelines allow individual innovators without a registered startup to apply for prototyping support, subject to the relevant centre's criteria. The project should produce a tangible science or technology prototype, with clear ownership or permission to use the underlying IP. Applicants must satisfy age and citizenship requirements. Full-time students and employed applicants need an institutional or employer NOC as applicable. The programme's grant terms prohibit centres from taking equity in exchange for PRAYAS grant components. Check an active centre call before applying. This policy does not confirm an open application or grant award.
+
 ## BIRAC Biotechnology Ignition Grant (BIG)
 Source: https://birac.nic.in/big.php
 Verified: 2026-12-22
@@ -168,6 +174,12 @@ Source: https://www.startupindia.gov.in/content/sih/en/state-startup-policies/As
 Verified: 2026-12-22
 
 Assam's **Start-up and Innovation Policy 2025–2030** covers state recognition and startup support. **My Assam Startup ID (MASI)** is the state recognition route. It can help eligible startups access Assam-specific incentives and services, subject to the relevant guidelines, budget and approvals. Assam Startup – The Nest is the state ecosystem's incubation platform. Check Assam's portal for cohorts, operating guidelines and incentive applications. State MASI and central DPIIT recognition follow separate processes. An NIT Silchar founder should check the Assam nexus requirements for the startup, rather than relying only on the founder's student status.
+
+## Assam early-stage startup funding — MASI Idea2POC and pilot grants
+Source: https://industries.assam.gov.in/sites/default/files/swf1/dms72_the_assam_start-up_and_innovation_policy_2025.pdf#page=13
+Verified: 2026-12-22
+
+Assam's Start-up and Innovation Policy lists two options for eligible startups with a My Assam Startup ID (MASI). The Idea2POC grant offers up to ₹10 lakh to validate an idea at proof-of-concept stage. The pilot grant offers up to ₹25 lakh to test market viability, including costs for an MVP, essential equipment, materials, testing or certifications. These are policy ceilings and require approval. Check the Assam Startup portal for the applicable guidelines and any active call. The policy text alone does not establish open applications or individual eligibility.
 
 ## Applying for My Assam Startup ID (MASI)
 Source: https://startup.assam.gov.in/New_MASI/FAQs.pdf

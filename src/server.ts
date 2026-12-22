@@ -103,8 +103,10 @@ app.post("/api/chat", async (req, res) => {
       await send({ type: "done" });
       return;
     }
-    const priorQuestion = chat.history.at(-2)?.parts[0]?.text;
-    const priorAnswer = chat.history.at(-1)?.parts[0]?.text;
+    let priorIndex = chat.history.length - 2;
+    while (priorIndex >= 0 && quickCourtesyReply(chat.history[priorIndex].parts[0]?.text ?? "")) priorIndex -= 2;
+    const priorQuestion = chat.history[priorIndex]?.parts[0]?.text;
+    const priorAnswer = chat.history[priorIndex + 1]?.parts[0]?.text;
     const previous = priorQuestion && priorAnswer ? { question: priorQuestion, answer: priorAnswer } : undefined;
     const sources = await retrieval.search(chat.message, previous, signal);
     if (preview) {
@@ -137,7 +139,10 @@ app.post("/api/chat", async (req, res) => {
       }
       const draft = parseGroundedDraft(generated, notes);
       const fallback = unconfirmedReply(chat.message, draft.language);
-      if (!("answer" in draft)) return { answer: fallback, accepted: false };
+      if (!("answer" in draft)) {
+        console.info("Chat draft had no usable answer", { retry, references: notes.length });
+        return { answer: fallback, accepted: false };
+      }
       try {
         const verdict = await complete(routes, VERIFY_SYSTEM, [{
           role: "user",
@@ -150,6 +155,7 @@ app.post("/api/chat", async (req, res) => {
         }], AbortSignal.any([signal, AbortSignal.timeout(retry ? 9_000 : 13_000)]),
         { maxTokens: 40, temperature: 0 });
         const answer = verifiedReply(draft, verdict, chat.message);
+        if (answer === fallback) console.info("Chat draft did not pass verification", { retry });
         return { answer, accepted: answer !== fallback };
       } catch {
         signal.throwIfAborted();
@@ -196,7 +202,7 @@ if (process.env.ECELL_AUTO_INDEX === "1" && keys.length && !retrieval.indexed())
       if (wait) await delay(wait, undefined, { ref: false });
       try {
         const count = await buildIndex();
-        console.log("Vector index ready for " + count + " knowledge sections.");
+        console.log("Vector index ready with " + count + " passages.");
         return;
       } catch (error) {
         console.warn("Vector index unavailable. Chat will use keyword retrieval.", {
