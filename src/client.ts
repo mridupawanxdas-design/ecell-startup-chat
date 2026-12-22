@@ -292,3 +292,6 @@ document.addEventListener("click", (event) => {
 restore();
 updateLanguage();
 updateComposer();
+void fetch("/api/health").then((response) => response.json()).then((health) => {
+  if (health.preview === true) document.querySelector<HTMLElement>("#preview-label")!.hidden = false;
+}).catch(() => {});

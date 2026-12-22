@@ -5,9 +5,10 @@ import express, { type Response } from "express";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import { DEFAULT_MODEL, GeminiError, generate, geminiKeys, type GContent } from "./gemini.js";
-import { createRetriever } from "./retrieval.js";
+import { buildIndex, createRetriever } from "./retrieval.js";
 
 const keys = geminiKeys();
+const preview = !keys.length && process.env.ECELL_PREVIEW === "1";
 const model = process.env.GEMINI_MODEL || DEFAULT_MODEL;
 const system = readFileSync("src/system-prompt.md", "utf8").trim();
 if (!system || Buffer.byteLength(system, "utf8") > 7000) throw new Error("The system prompt must be 1–7000 UTF-8 bytes.");
@@ -29,7 +30,7 @@ app.use(helmet({
 app.use(express.static(resolve("dist/public"), { maxAge: 0 }));
 app.get("/api/health", (_req, res) => {
   res.set("Cache-Control", "no-store").json({
-    ready: keys.length > 0, vectorIndex: retrieval.indexed(), sections: retrieval.count,
+    ready: keys.length > 0, preview, vectorIndex: retrieval.indexed(), sections: retrieval.count,
   });
 });
 app.use("/api/chat", rateLimit({
@@ -64,7 +65,7 @@ app.post("/api/chat", async (req, res) => {
     res.status(400).json({ message: "Send a question of up to 2,000 characters." });
     return;
   }
-  if (!keys.length) {
+  if (!keys.length && !preview) {
     res.status(503).json({ message: "The chat needs a Gemini API key before it can reply." });
     return;
   }
@@ -82,9 +83,32 @@ app.post("/api/chat", async (req, res) => {
     if (!res.write(JSON.stringify(event) + "\n")) await once(res, "drain", { signal });
   }
 
+  function startStream() {
+    res.set({
+      "Content-Type": "application/x-ndjson; charset=utf-8",
+      "Cache-Control": "no-store, no-transform",
+      "X-Accel-Buffering": "no",
+    });
+  }
+
   try {
     const previous = chat.history.at(-2)?.parts[0]?.text;
     const sources = await retrieval.search(chat.message, previous, signal);
+    if (preview) {
+      startStream();
+      const matches = sources.slice(0, 2);
+      const introduction = chat.language === "hinglish"
+        ? "**Preview mode** · Research notes mein yeh mila.\n\n"
+        : "**Preview mode** · Here’s what the research notes say.\n\n";
+      const answer = matches.length
+        ? introduction + matches.map(({ title, text }, index) => "### " + title + " [" + (index + 1) + "]\n\n" + text).join("\n\n")
+        : "**Preview mode** · I couldn’t find a match in the notes. Try asking about DPIIT, funding in Assam, or the E-Cell team.";
+      await send({ type: "delta", text: answer });
+      await send({ type: "sources", sources: matches.map(({ title, source, verified }, index) =>
+        ({ number: index + 1, title, url: source, verified })) });
+      await send({ type: "done" });
+      return;
+    }
     const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(new Date());
     const contents = [...chat.history, {
       role: "user" as const,
@@ -97,11 +121,7 @@ app.post("/api/chat", async (req, res) => {
     }];
     const answer = await generate(keys, model, system, contents, signal);
     closeUpstream = answer.close;
-    res.set({
-      "Content-Type": "application/x-ndjson; charset=utf-8",
-      "Cache-Control": "no-store, no-transform",
-      "X-Accel-Buffering": "no",
-    });
+    startStream();
     let fullText = answer.first;
     try {
       await send({ type: "delta", text: answer.first });
@@ -147,6 +167,10 @@ app.use((error: { status?: number }, _req: express.Request, res: Response, next:
 const port = Number(process.env.PORT || 3000);
 const host = process.env.HOST || "127.0.0.1";
 const server = app.listen(port, host, () => console.log("E-Cell chat listening on http://" + host + ":" + port));
+if (process.env.ECELL_AUTO_INDEX === "1" && keys.length && !retrieval.indexed()) {
+  void buildIndex().then((count) => console.log("Vector index ready for " + count + " knowledge sections."))
+    .catch(() => console.warn("Vector index unavailable. Chat will use keyword retrieval."));
+}
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => server.close(() => retrieval.close()));
 }

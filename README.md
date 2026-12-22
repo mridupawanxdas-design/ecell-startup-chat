@@ -18,7 +18,7 @@ npm run index
 npm start
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Indexing is a separate command so starting the app never triggers a batch of external calls. The chat uses keyword retrieval when the vector index is missing, outdated, or an embedding request fails. `GET /api/health` exposes configuration readiness, vector-index status and the number of memory sections. Gemini credentials are required to generate replies.
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000). By default, local indexing is a separate command. The chat uses keyword retrieval when the vector index is missing, outdated, or an embedding request fails. `GET /api/health` exposes configuration readiness, preview and vector-index status, and the number of memory sections. Gemini credentials are required to generate replies. To try the app without keys, set `ECELL_PREVIEW=1`. Preview mode returns matching excerpts and their source links.
 
 ## How it works
 
@@ -30,7 +30,7 @@ Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Indexing is a separate comm
 
 ## Deploy
 
-Build and run the Docker image with Gemini credentials injected from your host, and mount a persistent volume at `/app/data`. Run the one-off command `node dist/index-knowledge.js` against that same volume before serving the app. Configure your hosting proxy to stream response chunks. Set `TRUST_PROXY_HOPS` only to the actual number of trusted hops in front of the app. For multiple replicas, initialise each replica's SQLite index from the same memory revision and use gateway-wide rate limiting.
+Build and run the Docker image with Gemini credentials injected from your host. The image uses `ECELL_AUTO_INDEX=1` to rebuild a missing or outdated vector index in the background when keys are configured. Mount a persistent volume at `/app/data` to keep the index across restarts where supported. The [Render preview](https://ecell-startup-chat.onrender.com) uses the free service tier, which can sleep when idle. Configure your hosting proxy to stream response chunks. Set `TRUST_PROXY_HOPS` only to the actual number of trusted hops in front of the app. For multiple replicas, initialise each replica's SQLite index from the same memory revision and use gateway-wide rate limiting.
 
 ## Quick checks
 
