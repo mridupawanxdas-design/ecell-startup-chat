@@ -203,7 +203,7 @@ export function createRetriever(keys: string[]) {
     count: chunks.length,
     vectorCount: () => indexed() ? Number(countVectors.get()?.value ?? 0) : 0,
     close: () => db.close(),
-    async search(question: string, previous: PreviousTurn | undefined, signal: AbortSignal, broader = false) {
+    async search(question: string, previous: PreviousTurn | undefined, signal: AbortSignal) {
       const titleMatches = exactTitleMatches(question);
       const followUp = !titleMatches.length && (question.length < 34 ||
         /\b(it|that one|these|those|this one|next step|uske|iska|iske|uska|usi|ussi|us route|uss route|aur kya)\b/i.test(question));
@@ -249,13 +249,12 @@ export function createRetriever(keys: string[]) {
       for (const [hits, weight] of [[keywords, 1.2], [meanings, 1.05], [previousTopic, 0.9], [previousTitles, 1.1], [titleMatches, 1.35]] as const) {
         hits.forEach(({ id }, index) => scores.set(id, (scores.get(id) ?? 0) + weight / (20 + index + 1)));
       }
-      const limit = broader ? 10 : titleMatches.length > 0 && titleMatches.length < 4 ? 5 : 6;
       const teamLookup = /\b(ecell|e[ -]cell|nits|nit silchar)\b/i.test(context) &&
         /\b(heads?|president|team|secretar\w*|leadership|roster)\b/i.test(context);
       const historical = /\b(20\d{2}|former|previous|past|last year)\b/i.test(question);
       const ranked = [...scores].sort((a, b) => b[1] - a[1]).map(([id]) => id);
       const ordered = teamLookup && !historical ? [...new Set([...roster.map(({ id }) => id), ...ranked])] : ranked;
-      return ordered.slice(0, limit).map((id) => chunks[id - 1]);
+      return ordered.slice(0, 10).map((id) => chunks[id - 1]);
     },
   };
 }

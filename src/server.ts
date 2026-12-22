@@ -164,9 +164,9 @@ app.post("/api/chat", async (req, res) => {
       }
     }
 
-    const first = await groundedAttempt(sources, false);
+    const first = await groundedAttempt(sources.slice(0, 6), false);
     const answer = first.accepted || sources.length === 0 ? first.answer :
-      (await groundedAttempt(await retrieval.search(chat.message, previous, signal, true), true)).answer;
+      (await groundedAttempt(sources, true)).answer;
     startStream();
     await send({ type: "delta", text: answer });
     await send({ type: "done" });

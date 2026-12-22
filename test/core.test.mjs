@@ -217,7 +217,8 @@ test("stores vectors in SQLite and retrieves both Hinglish and named campus topi
     await retriever.search("谁", undefined, signal);
     assert.ok(calls.includes("task: search result | query: 谁"));
     const event = await retriever.search("Bid-Wise ka registration deadline kya tha aur team mein kitne log?", undefined, signal);
-    assert.ok(event.length <= 5);
+    assert.ok(event.length <= 10);
+    assert.equal(new Set(event.map(({ id }) => id)).size, event.length);
     assert.match(event[0].title, /Bid-Wise/);
     assert.match(event[0].text, /12 January 2026/);
     const hackathon = await retriever.search("business hackathon mei register karna hain", undefined, signal);
