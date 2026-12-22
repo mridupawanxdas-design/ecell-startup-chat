@@ -13,6 +13,7 @@ const preview = !routes.length && process.env.ECELL_PREVIEW === "1";
 const system = readFileSync("src/system-prompt.md", "utf8").trim();
 if (!system || Buffer.byteLength(system, "utf8") > 7000) throw new Error("The system prompt must be 1–7000 UTF-8 bytes.");
 const retrieval = createRetriever(keys);
+const numericCitation = /\[\s*(\d{1,2}(?:\s*,\s*\d{1,2})*)\s*\]/g;
 const app = express();
 app.disable("x-powered-by");
 const proxyHops = Number(process.env.TRUST_PROXY_HOPS || 0);
@@ -52,7 +53,9 @@ function parseChat(body: unknown) {
     const userTurn = index % 2 === 0;
     if (!turn || turn.role !== (userTurn ? "user" : "assistant") ||
         typeof turn.content !== "string" || !turn.content.trim() || turn.content.length > (userTurn ? 2000 : 9000)) return null;
-    history.push({ role: userTurn ? "user" : "model", parts: [{ text: turn.content }] });
+    const content = userTurn ? turn.content : turn.content.replace(numericCitation, "").trim();
+    if (!content.trim()) return null;
+    history.push({ role: userTurn ? "user" : "model", parts: [{ text: content }] });
   }
   return { message: body.message.trim(), history };
 }
@@ -131,7 +134,8 @@ app.post("/api/chat", async (req, res) => {
       closeUpstream();
       await answer.stream.return(undefined).catch(() => {});
     }
-    const citations = [...new Set([...fullText.matchAll(/\[(\d{1,2})\]/g)].map((match) => Number(match[1])))];
+    const citations = [...new Set([...fullText.matchAll(numericCitation)]
+      .flatMap((match) => match[1].split(",").map(Number)))];
     const links = citations.flatMap((number) => {
       const source = sources[number - 1];
       return source ? [{ number, title: source.title, url: source.source, verified: source.verified }] : [];

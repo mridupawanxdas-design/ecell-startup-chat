@@ -148,6 +148,9 @@ test("stores vectors in SQLite and retrieves both Hinglish and named campus topi
     assert.equal(calls.filter((call) => call.startsWith("task:")).length, 1);
     const team = await retriever.search("Who is Dhruba Kumar Agarwalla, the AI Head?", undefined, signal);
     assert.match(team[0].text, /Dhruba Kumar Agarwalla/);
+    const followUp = await retriever.search("Usi route pe focus karo. Mere paas 10,000 rupaye ka budget hai, aur do tea gardens mein pilot ke liye 14 din hain. Kal se kya karun?",
+      { question: "Assam mein hardware prototype support kahan milega?", answer: "DST NIDHI PRAYAS 2.0 ka route check kar lo." }, signal);
+    assert.ok(followUp.slice(0, 3).some(({ title }) => title.includes("PRAYAS")));
     await retriever.search("谁", undefined, signal);
     assert.ok(calls.includes("task: search result | query: 谁"));
   } finally {

@@ -89,6 +89,13 @@ const aliases: [RegExp, string][] = [
   [/\b(band|khatam|open|deadline)\b/i, "deadline window"],
 ];
 
+function lexicalQuery(text: string) {
+  const expanded = text + " " + aliases.filter(([rule]) => rule.test(text)).map(([, words]) => words).join(" ");
+  const terms = [...new Set(expanded.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]+/gu) ?? [])]
+    .filter((term) => !stop.has(term)).slice(0, 38);
+  return terms.map((word) => '"' + word + '"').join(" OR ");
+}
+
 export function createRetriever(keys: string[]) {
   const db = openIndex();
   if (revisionOf(db, "lexical") !== revision) {
@@ -112,12 +119,10 @@ export function createRetriever(keys: string[]) {
         ? question + "\nPrevious question: " + previous.question.slice(0, 250) +
           "\nPrevious answer: " + previous.answer.slice(0, 400)
         : question;
-      const expanded = context + " " + aliases.filter(([rule]) => rule.test(context)).map(([, words]) => words).join(" ");
-      const terms = [...new Set(expanded.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]+/gu) ?? [])]
-        .filter((term) => !stop.has(term)).slice(0, 38);
-      const keywords = terms.length
-        ? lexical.all(terms.map((word) => '"' + word + '"').join(" OR ")) as unknown as Hit[]
-        : [];
+      const query = lexicalQuery(context);
+      const prior = previous && followUp ? lexicalQuery(previous.answer.slice(0, 400)) : "";
+      const keywords = query ? lexical.all(query) as unknown as Hit[] : [];
+      const previousTopic = prior ? (lexical.all(prior) as unknown as Hit[]).slice(0, 3) : [];
       let meanings: Hit[] = [];
       if (indexed() && keys.length) {
         try {
@@ -139,7 +144,7 @@ export function createRetriever(keys: string[]) {
         }
       }
       const scores = new Map<number, number>();
-      for (const [hits, weight] of [[keywords, 1.2], [meanings, 1]] as const) {
+      for (const [hits, weight] of [[keywords, 1.2], [meanings, 1], [previousTopic, 0.9]] as const) {
         hits.forEach(({ id }, index) => scores.set(id, (scores.get(id) ?? 0) + weight / (20 + index + 1)));
       }
       return [...scores].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id]) => chunks[id - 1]);
