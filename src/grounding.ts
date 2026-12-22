@@ -139,7 +139,7 @@ function campusQuestion(question: string, previous?: PriorTurn) {
 const detailPatterns: Array<[RegExp, MissingDetail]> = [
   [/\b(?:release|publish|announce|announcement|out|update|aayeg[ai]|nikleg[ai])\b.{0,22}\b(?:date|dates|when|kab|schedule|hoga|hogi)\b|\b(?:date|dates|when|kab|schedule)\b.{0,22}\b(?:release|publish|announce|announcement|out|update|aayeg[ai]|nikleg[ai])\b/i, "announcement"],
   [/\b(?:signup|sign\s+up|regist\w*|apply|application|deadline|enrol\w*)\b/i, "signup"],
-  [/\b(?:fee|fees|price|cost|charge|paid|free|kitne paise)\b/i, "cost"],
+  [/\b(?:fee|fees|price|cost|charge|pay|paid|free|kitne paise)\b/i, "cost"],
   [/\b(?:eligib\w*|who can|can i join|kaun.*participate)\b/i, "eligibility"],
   [/\b(?:take part|part lena|hissa lena|participat\w*|sign me up|join|want to enter|get a place)\b/i, "participation"],
   [/\b(?:venue|where|location|kahan|kidhar)\b/i, "venue"],
@@ -164,11 +164,29 @@ function teamContact(mode: string) {
   return fallback[mode].replace(/^.*?[.!।]\s+/u, "") + contact + (mode === "hinglish" ? " par pooch sakte ho." : ".");
 }
 
+function requestedDetail(question: string, previous?: PriorTurn, hint?: MissingDetail) {
+  return detailPatterns.find(([pattern]) => pattern.test(question))?.[1] ?? hint ??
+    (topicReference.test(question) && previous ? detailPatterns.find(([pattern]) => pattern.test(previous.question))?.[1] : undefined);
+}
+
+function campusNextStep(question: string, mode: string, previous?: PriorTurn, reply = "") {
+  if (/\b(?:ask (?:the|for)|email|reach out|pooch|maang)\b/i.test(reply)) return teamContact(mode);
+  const detail = requestedDetail(question, previous);
+  if (detail === "participation" || detail === "signup") {
+    if (mode === "hinglish") return `Official form, eligibility aur deadline ke liye ${contact} par pooch sakte ho.`;
+    if (mode === "en") return `You can ask ${contact} for the official signup form, eligibility and deadline.`;
+  }
+  if (detail === "cost") {
+    if (mode === "hinglish") return `Entry fee hai ya nahi, aur per person hai ya per team, ${contact} par pooch sakte ho.`;
+    if (mode === "en") return `You can ask ${contact} whether there’s an entry fee and whether it’s per person or per team.`;
+  }
+  return teamContact(mode);
+}
+
 export function unconfirmedReply(question: string, language: string, previous?: PriorTurn, hint?: MissingDetail) {
   const mode = replyLanguage(question, language);
   const referenced = eventSubject(question, previous);
-  const detail = detailPatterns.find(([pattern]) => pattern.test(question))?.[1] ?? hint ??
-    (topicReference.test(question) && previous ? detailPatterns.find(([pattern]) => pattern.test(previous.question))?.[1] : undefined);
+  const detail = requestedDetail(question, previous, hint);
   if (referenced && detail && (mode === "en" || mode === "hinglish")) {
     const year = question.match(/\b20\d\d\b/)?.[0] ?? (referenced[0].test(normalizeEventMentions(question)) ? undefined : previous?.question.match(/\b20\d\d\b/)?.[0]);
     const upcoming = !year && /\b(upcoming|next|aane wal\w*|agle|agli)\b/i.test(question);
@@ -185,14 +203,14 @@ export function unconfirmedReply(question: string, language: string, previous?: 
         `Mere paas ${subject} ki confirmed ${hinglish} nahi hain.`
       : timeline ? `I don’t have confirmed dates for ${subject}, or a verified timeline for when they’ll be posted.` :
         `I couldn’t verify the ${english} for ${subject}.`;
-    return `${lead} ${teamContact(mode)}`;
+    return `${lead} ${campusNextStep(question, mode, previous)}`;
   }
   return fallback[mode] + contact + (mode === "hinglish" ? " par pooch sakte ho." : ".");
 }
 
 export function verifiedUnavailableReply(reply: string, verdict: string, question: string, language: string, previous?: PriorTurn) {
   if (verdict.trim().replace(/[.!]$/, "").toUpperCase() !== "UNKNOWN") return;
-  return campusQuestion(question, previous) ? `${reply}\n\n${teamContact(replyLanguage(question, language))}` : reply;
+  return campusQuestion(question, previous) ? `${reply}\n\n${campusNextStep(question, replyLanguage(question, language), previous, reply)}` : reply;
 }
 
 export function verifiedReply(draft: Extract<Draft, { answer: string }>, verdict: string, question: string, previous?: PriorTurn) {
@@ -201,7 +219,7 @@ export function verifiedReply(draft: Extract<Draft, { answer: string }>, verdict
   if (outcome === "CLARIFY") return draft.answer;
   if (outcome !== "YES" && outcome !== "PARTIAL") return unconfirmedReply(question, draft.language, previous);
   if ((draft.partial || outcome === "PARTIAL") && !draft.answer.includes(contact) && campusQuestion(question, previous)) {
-    return draft.answer + "\n\n" + teamContact(replyLanguage(question, draft.language));
+    return draft.answer + "\n\n" + campusNextStep(question, replyLanguage(question, draft.language), previous, draft.answer);
   }
   return draft.answer;
 }

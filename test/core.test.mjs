@@ -53,6 +53,10 @@ test("adapts unsuccessful requests without making up an event fact or contact", 
   assert.equal(verifiedUnavailableReply(proposal, "NO", "Is my incorporation approved?", "en"), undefined);
   assert.equal(parseGroundedDraft(JSON.stringify({ status: "unknown", unavailableReply: "Apply at https://example.org now." }), []).unavailableReply, undefined);
   assert.match(verifiedUnavailableReply("I can’t verify the next Srijan signup form.", "UNKNOWN", participation, "en"), /ecell@nits\.ac\.in/);
+  const previous = { question: participation, answer: fallback };
+  assert.match(unconfirmedReply("Do I have to pay for it?", "en", previous), /fee details for Srijan.*per person or per team/);
+  const partial = { language: "en", answer: "Srijan is the entrepreneurship summit. I can’t verify the next edition’s form.", evidence: [], partial: true };
+  assert.match(verifiedReply(partial, "PARTIAL", "I’d like to compete at the next Srijan. How do I join?"), /official signup form, eligibility and deadline/);
 });
 
 test("accepts a verbatim evidence quote and keeps numbered citations out of the reply", () => {
