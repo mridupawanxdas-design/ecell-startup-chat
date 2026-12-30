@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import express, { type Response } from "express";
 import helmet from "helmet";
+import { parseEmbedOrigins } from "./embed-policy.js";
 import { rateLimit } from "express-rate-limit";
 import { ProviderError, complete, geminiKeys, generationRoutes, type GContent } from "./llm.js";
 import { isUnconfirmedReply, normalizeEventMentions, parseGroundedDraft, quickCourtesyReply, unconfirmedReply, verifiedReply, verifiedUnavailableReply, VERIFY_SYSTEM, withoutCitationMarkers } from "./grounding.js";
@@ -19,14 +20,19 @@ const app = express();
 app.disable("x-powered-by");
 const proxyHops = Number(process.env.TRUST_PROXY_HOPS || 0);
 if (Number.isInteger(proxyHops) && proxyHops > 0) app.set("trust proxy", proxyHops);
+const embedOrigins = parseEmbedOrigins(process.env.ECELL_EMBED_ORIGINS);
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {
+      "frame-ancestors": ["'self'", ...embedOrigins],
       "img-src": ["'self'"],
       "font-src": ["'self'"],
       "upgrade-insecure-requests": null,
     },
   },
+  // X-Frame-Options cannot express an origin allowlist. When embedding is
+  // enabled, use the exact CSP frame-ancestors allowlist instead.
+  xFrameOptions: embedOrigins.length > 0 ? false : undefined,
   strictTransportSecurity: process.env.NODE_ENV === "production" ? undefined : false,
 }));
 app.use(express.static(resolve("dist/public"), { maxAge: 0 }));

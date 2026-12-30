@@ -3,6 +3,7 @@ import { mkdtempSync, unlinkSync, rmdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { parseEmbedOrigins } from "../dist/embed-policy.js";
 import { DIMENSIONS, ProviderError, generate, geminiKeys, generationRoutes, withFailover } from "../dist/llm.js";
 import { isUnconfirmedReply, normalizeEventMentions, parseGroundedDraft, quickCourtesyReply, unconfirmedReply, verifiedReply, verifiedUnavailableReply } from "../dist/grounding.js";
 
@@ -334,4 +335,18 @@ test("stores vectors in SQLite and retrieves both Hinglish and named campus topi
   } finally {
     retriever.close();
   }
+});
+
+test("iframe embedding is opt-in and restricted to exact trusted origins", () => {
+  assert.deepEqual(parseEmbedOrigins(undefined), []);
+  assert.deepEqual(parseEmbedOrigins("  "), []);
+  assert.deepEqual(parseEmbedOrigins("https://ecellnits.org, https://www.ecellnits.org/,http://localhost:3000,https://ecellnits.org"), [
+    "https://ecellnits.org", "https://www.ecellnits.org", "http://localhost:3000",
+  ]);
+  for (const invalid of [
+    "*", "https://*.ecellnits.org", "https://ecellnits.org/path",
+    "https://ecellnits.org?x=y", "https://ecellnits.org#fragment",
+    "https://user@ecellnits.org", "http://ecellnits.org",
+    "https://ecellnits.org; frame-ancestors *", "https://ecellnits.org,",
+  ]) assert.throws(() => parseEmbedOrigins(invalid), /ECELL_EMBED_ORIGINS/);
 });

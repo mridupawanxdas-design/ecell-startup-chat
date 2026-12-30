@@ -32,6 +32,41 @@ Open [http://127.0.0.1:3000](http://127.0.0.1:3000). By default, local indexing 
 
 Build and run the Docker image with Gemini credentials injected from your host. The image uses `ECELL_AUTO_INDEX=1` to rebuild a missing or outdated vector index in the background when keys are configured. Mount a persistent volume at `/app/data` to keep the index across restarts where supported. The [Render preview](https://ecell-startup-chat.onrender.com) uses the free service tier, which can sleep when idle. Configure your hosting proxy to stream response chunks. Set `TRUST_PROXY_HOPS` only to the actual number of trusted hops in front of the app. For multiple replicas, initialise each replica's SQLite index from the same memory revision and use gateway-wide rate limiting.
 
+
+### Embed on the official E-Cell website
+
+By default the app blocks cross-origin framing. To allow the official site's
+floating widget, set this environment variable on the **chatbot host** and
+redeploy the updated app:
+
+```dotenv
+ECELL_EMBED_ORIGINS=https://ecellnits.org,https://www.ecellnits.org
+```
+
+Only explicit HTTPS origins are accepted (HTTP is supported for localhost,
+127.0.0.1 and [::1] during development). Do not include paths or wildcards.
+When the list is empty, Helmet keeps same-origin iframe protection. When the
+list is configured, the CSP `frame-ancestors` allowlist replaces the
+`X-Frame-Options` header, which cannot express multiple permitted origins.
+Do not configure the host/CDN to send a conflicting frame-blocking header.
+
+The website team should set `NEXT_PUBLIC_CHATBOT_URL` to this deployment's
+HTTPS URL and rebuild the website. The existing chat UI automatically switches
+to a compact layout when framed. API requests are still same-origin to this
+server, so no CORS changes or model credentials are required in the website.
+
+To test locally with the Next.js site on port 3000:
+
+```sh
+npm ci
+npm run build
+ECELL_PREVIEW=1 PORT=3001 ECELL_EMBED_ORIGINS=http://localhost:3000 npm start
+```
+
+Open the website at `http://localhost:3000` with
+`NEXT_PUBLIC_CHATBOT_URL=http://localhost:3001`. Use the normal host
+environment secrets instead of preview mode to test real AI-provider replies.
+
 ## Quick checks
 
 ```sh

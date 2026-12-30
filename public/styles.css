@@ -205,3 +205,26 @@ button:active:not(:disabled) { transform: translateY(1px); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* The website owns the outer panel header. Keep chat controls and composer
+   visible while reducing the welcome content at narrow iframe sizes. */
+:root[data-embedded] .shell { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr); }
+:root[data-embedded] .sidebar,
+:root[data-embedded] .topbar-title { display: none; }
+:root[data-embedded] .topbar > .preview-label { margin-inline-start: auto; }
+:root[data-embedded] .topbar { padding: 7px 12px; }
+:root[data-embedded] .new-chat { min-height: 36px; box-shadow: none; }
+:root[data-embedded] .theme-toggle { min-height: 36px; }
+:root[data-embedded] .chat-content,
+:root[data-embedded] .composer-inner { width: calc(100% - 24px); }
+:root[data-embedded] .welcome { margin: 12px 0 16px; }
+:root[data-embedded] .hero { min-height: auto; grid-template-columns: 1fr; }
+:root[data-embedded] .hero-copy { padding: 18px; }
+:root[data-embedded] .hero-art { display: none; }
+:root[data-embedded] h1 { font-size: clamp(30px, 9vw, 44px); letter-spacing: -.06em; }
+:root[data-embedded] .lead { margin-top: 10px; max-width: 40ch; }
+:root[data-embedded] .suggestions { grid-template-columns: 1fr; gap: 6px; }
+:root[data-embedded] .suggestions button { min-height: 45px; }
+:root[data-embedded] .suggestions small { display: none; }
+:root[data-embedded] .message-assistant { padding: 12px; font-size: 14px; }
+:root[data-embedded] #messages:not(:empty) { margin-top: 15px; gap: 14px; }
