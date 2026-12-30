@@ -300,6 +300,36 @@ systemDark.addEventListener("change", applyTheme);
 applyTheme();
 restore();
 updateComposer();
+
+// Reuse the full chatbot in a compact floating iframe. The existing
+// composer, chat history, theme switch and New chat action remain intact.
+if (window.parent !== window) {
+  document.documentElement.dataset.embedded = "true";
+  const topbar = document.querySelector(".topbar");
+  const newChat = document.querySelector("#new-chat");
+  if (topbar && newChat) {
+    topbar.prepend(newChat);
+    const previewLabel = document.querySelector("#preview-label");
+    if (previewLabel) topbar.insertBefore(previewLabel, themeToggle);
+  }
+
+  // These non-sensitive signals are sent only to the actual referrer origin.
+  // If the browser suppresses referrers, the standalone UI still works.
+  try {
+    const parentOrigin = new URL(document.referrer).origin;
+    if (parentOrigin !== "null") {
+      window.parent.postMessage("ecell:chat-ready", parentOrigin);
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          window.parent.postMessage("ecell:chat-close", parentOrigin);
+        }
+      });
+    }
+  } catch {
+    // Cross-origin referrer information is not always available.
+  }
+}
+
 void fetch("/api/health").then((response) => response.json()).then((health) => {
   if (health.preview === true) document.querySelector<HTMLElement>("#preview-label")!.hidden = false;
 }).catch(() => {});
